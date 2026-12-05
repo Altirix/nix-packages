@@ -5,11 +5,11 @@
 # and REA runs without it. REA checks the Ghidra and JADX versions it gets, passthru has the ones this release takes.
 stdenv.mkDerivation (finalAttrs: {
   pname = "rea-agents";
-  version = "6.10.1";
+  version = "7.0.0";
 
   src = fetchurl {
     url = "https://registry.npmjs.org/rea-agents/-/rea-agents-${finalAttrs.version}.tgz";
-    hash = "sha256-6M8IyfqVTpmPyIaMI/qOX1GM25VTSI7CJ7MaO7aQMVA=";
+    hash = "sha256-pBYmHbMRbFwrjGaWVi0SR3r9dtwP8z+3WlpGKENV1eo=";
   };
 
   nativeBuildInputs = [ makeWrapper python3 ] ++ lib.optionals (!staticOnly) [ autoPatchelfHook ];
