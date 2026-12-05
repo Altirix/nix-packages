@@ -1,0 +1,81 @@
+# Builds every package and the lint check (flake.nix `checks`) on every pull request and push to main, each in its own
+# job listed from the flake, and pushes what built to the lab's attic cache. Pushes to main are what nix-config's
+# hosts pull: its flake.lock pins a commit of main.
+name: checks
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+# The lab's attic cache (nix-config's modules/services/cache). Builds pull from it once the ATTIC_PUBLIC_KEY variable
+# is set (`attic cache info lab:ci`), and push to it with the ATTIC_TOKEN secret.
+env:
+  ATTIC_SERVER: https://cache.peacocks.me/
+  ATTIC_CACHE: ci
+
+jobs:
+  # Every output evaluated without building.
+  eval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - run: nix flake check --no-build --keep-going
+
+  list:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      checks: ${{ steps.list.outputs.checks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - id: list
+        run: echo "checks=$(nix eval --json .#checks.x86_64-linux --apply builtins.attrNames)" >> "$GITHUB_OUTPUT"
+
+  check:
+    name: ${{ matrix.check }}
+    needs: list
+    runs-on: ubuntu-24.04
+    # KiCad from source is the long one, an hour or two on a hosted runner.
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.list.outputs.checks) }}
+    steps:
+      # KiCad's build tree and Ghidra's outgrow the runner's free disk.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            ${{ vars.ATTIC_PUBLIC_KEY && format('extra-substituters = {0}{1}', env.ATTIC_SERVER, env.ATTIC_CACHE) || '' }}
+            ${{ vars.ATTIC_PUBLIC_KEY && format('extra-trusted-public-keys = {0}', vars.ATTIC_PUBLIC_KEY) || '' }}
+      - name: Build
+        env:
+          CHECK: ${{ matrix.check }}
+        run: nix build -L --no-link ".#checks.x86_64-linux.$CHECK"
+      # Also after a failed build, what did build is kept.
+      - name: Push to the cache
+        if: ${{ !cancelled() }}
+        env:
+          CHECK: ${{ matrix.check }}
+          ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
+        run: .github/scripts/cache-push.sh

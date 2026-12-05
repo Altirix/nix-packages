@@ -1,0 +1,3 @@
+# statix, run by the lint check (checks/lint.nix).
+# Settings are written as dotted keys next to their comment rather than nested, so repeated keys are the house style.
+disabled = [ "repeated_keys" ]

@@ -1,0 +1,4 @@
+# shellcheck, run by the lint check (checks/lint.nix) on every *.sh.
+# checks/lint.sh is a runCommand fragment: Nix passes $src and $out through the environment.
+shell=bash
+disable=SC2154

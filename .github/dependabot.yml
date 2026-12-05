@@ -1,0 +1,12 @@
+# Weekly pull requests bumping the actions the workflows pin by commit. flake.lock has its own workflow
+# (workflows/update-flake-lock.yml).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: [ "*" ]

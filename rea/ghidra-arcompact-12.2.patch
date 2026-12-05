@@ -1,0 +1,50 @@
+--- a/Ghidra/Processors/ARC/src/main/java/ghidra/program/emulation/ARCompactPcodeUseropLibraryFactory.java
++++ b/Ghidra/Processors/ARC/src/main/java/ghidra/program/emulation/ARCompactPcodeUseropLibraryFactory.java
+@@ -18,31 +18,30 @@
+ import ghidra.app.plugin.processors.sleigh.SleighLanguage;
+ import ghidra.pcode.exec.*;
+ import ghidra.pcode.exec.PcodeUseropLibraryFactory.UseropLibrary;
++import ghidra.pcode.exec.SleighPcodeUseropDefinition.BuilderStage1;
+ 
+-@UseropLibrary("arcompact")
++@UseropLibrary(id = "arcompact")
+ public class ARCompactPcodeUseropLibraryFactory implements PcodeUseropLibraryFactory {
+ 	@Override
+ 	public <T> PcodeUseropLibrary<T> create(SleighLanguage language,
+ 			PcodeArithmetic<T> arithmetic) {
+-		return new ARCompactPcodeUseropLibrary<>(language);
++		return new ARCompactPcodeUseropLibrary<>();
+ 	}
+ 
+ 	public static class ARCompactPcodeUseropLibrary<T> extends AnnotatedPcodeUseropLibrary<T> {
+-		public ARCompactPcodeUseropLibrary(SleighLanguage language) {
+-			SleighPcodeUseropDefinition.Factory factory =
+-				new SleighPcodeUseropDefinition.Factory(language);
+-
+-            // Normalization of signed 32-bit integers:
+-            // * norm(0) = 31
+-            // * if x s> 0, norm(x) = clz(x) - 1, with clz being "count leading zeros"
+-            // * if x s< 0, norm(x) = norm(~x)
+-			putOp(factory.define("norm").params("value").body(args -> """
+-                    local abs_value:4 = value;
+-                    if (value s>= 0:4) goto <nonnegative_value>;
+-                    abs_value = ~value;
+-                    <nonnegative_value>
+-                    __op_output = lzcount(abs_value) - 1:4;
+-					""").build());
++		// Normalization of signed 32-bit integers:
++		// * norm(0) = 31
++		// * if x s> 0, norm(x) = clz(x) - 1, with clz being "count leading zeros"
++		// * if x s< 0, norm(x) = norm(~x)
++		@PcodeUserop
++		public SleighPcodeUseropDefinition norm(BuilderStage1 builder) {
++			return builder.params("value").body(_ -> """
++					local abs_value:4 = value;
++					if (value s>= 0:4) goto <nonnegative_value>;
++					abs_value = ~value;
++					<nonnegative_value>
++					__op_output = lzcount(abs_value) - 1:4;
++					""").build();
+ 		}
+ 	}
+ }

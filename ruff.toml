@@ -1,0 +1,7 @@
+# ruff, run by the lint check (checks/lint.nix) on every *.py: pyflakes, pycodestyle, bugbear, pyupgrade and
+# bandit's security rules. Lines are as long as the repo's Nix.
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "S"]
+ignore = ["E501"]

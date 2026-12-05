@@ -1,0 +1,58 @@
+--- a/Ghidra/Processors/ARC/data/languages/ARCompact.slaspec
++++ b/Ghidra/Processors/ARC/data/languages/ARCompact.slaspec
+@@ -42,6 +42,9 @@
+ define context contextreg
+   phase = (0,0)
+   loopEnd = (1,1) noflow
++  # Halfwords from LP_END back to LP_START, set by LP with loopEnd: the loop's back edge is then a direct branch
++  # the decompiler can follow, rather than one through the LP_START register.
++  loopBack = (2,13) noflow
+ ;
+ 
+ define pcodeop asm_instruction_04;
+@@ -318,17 +321,19 @@
+ op4_ld_ra: 0x0 is l_ra_raw=62 { local tmp = 0:4; export tmp; }
+ op4_ld_ra: l_ra_raw is l_ra_raw { export l_ra_raw; }
+ 
++# LP_START, from the LP that set up the loop ending here.
++lp_start: dest is loopBack [ dest = inst_start - (loopBack << 1); ] { export *[ram]:4 dest; }
++
+ # Implement loop logic, for instruction "LP"
+ :^instruction is phase=0 & instruction [ phase = 1; ] {
+   build instruction;
+ }
+-:^instruction is phase=0 & loopEnd=1 & instruction [ phase = 1; ] {
++:^instruction is phase=0 & loopEnd=1 & lp_start & instruction [ phase = 1; ] {
+   if (is_in_loop == 0) goto <end_loop>;
+   lp_count = lp_count - 1;
+   if (lp_count == 0) goto <end_loop>;
+-  # Load LP_START
+-  pcl = *[auxregs]:4 (0x08:2);
+-  goto [pcl];
++  pcl = &lp_start;
++  goto lp_start;
+ <end_loop>
+   is_in_loop = 0;
+   build instruction;
+@@ -1337,7 +1342,8 @@
+ }
+ with : l_major_opcode=0x04 {
+   :lp^l_cc_not_value op4_lp_loop_end is l_sub_opcode6=0x28 & l_flag=0 & l_op_format=3 & l_m=1 & l_u6 & l_cc_not_value & op4_lp_loop_end
+-    [ loopEnd = 1; globalset(op4_lp_loop_end, loopEnd); ]
++    [ loopEnd = 1; loopBack = ((inst_start & ~3) + (l_u6 << 1) - (inst_start + 4)) >> 1;
++      globalset(op4_lp_loop_end, loopEnd); globalset(op4_lp_loop_end, loopBack); ]
+   {
+     # Loop Set Up (Conditional)
+     is_in_loop = 0;
+@@ -1347,8 +1353,9 @@
+     *[auxregs]:4 (0x0c:2) = &op4_lp_loop_end;
+     is_in_loop = 1;
+   }
+-  :lp op4_lp_loop_end is l_sub_opcode6=0x28 & l_flag=0 & l_op_format=2 & op4_lp_loop_end
+-    [ loopEnd = 1; globalset(op4_lp_loop_end, loopEnd); ]
++  :lp op4_lp_loop_end is l_sub_opcode6=0x28 & l_flag=0 & l_op_format=2 & l_u6 & l_s12_high & op4_lp_loop_end
++    [ loopEnd = 1; loopBack = ((inst_start & ~3) + (l_s12_high << 7) + (l_u6 << 1) - (inst_start + 4)) >> 1;
++      globalset(op4_lp_loop_end, loopEnd); globalset(op4_lp_loop_end, loopBack); ]
+   {
+     # Loop Set Up (Unconditional)
+     # Write LP_START and LP_END registers
