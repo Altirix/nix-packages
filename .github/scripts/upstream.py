@@ -189,8 +189,15 @@ def main():
             else:
                 issue(name, spec, now, new, link)
         except Exception as e:  # One package's failure is reported, the rest go on.
-            reason = (e.stderr or str(e)).strip().splitlines()[-1] if isinstance(e, subprocess.CalledProcessError) else e
+            if isinstance(e, subprocess.CalledProcessError):
+                # Its own output is in the log above, the report names the step.
+                reason = e.stderr.strip().splitlines()[-1] if e.stderr else f"`{' '.join(e.cmd[:3])}` failed"
+            else:
+                reason = e
             failed.append(name)
+            # A package found behind already has its row, the failure replaces it.
+            if lines and lines[-1].startswith(f"| {name} |"):
+                lines.pop()
             lines.append(f"| {name} | | failed: {reason} |")
             print(f"{name}: {reason}", file=sys.stderr)
             if not dry_run:
