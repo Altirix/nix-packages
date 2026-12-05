@@ -6,13 +6,13 @@
 # (kicad-mcp-pro-krt.patch). Built from source, the router included; its build_router.py downloads release binaries,
 # so it isn't used. Bump `rev`, then both hashes.
 let
-  version = "0.24.0";
+  version = "0.24.3";
 
   src = fetchFromGitHub {
     owner = "drandyhaas";
     repo = "kicadroutingtools";
-    rev = "f5288714aa15a1f2fba9f005027e4608ce8c2640";
-    hash = "sha256-ISTKYjGzQZNAsQsUEbmJ8FG30Yo2URVcrw48BvcRopk=";
+    rev = "f64efcaa04d7f5ebf0fe2d32803b1246be2b73ec";
+    hash = "sha256-64xAnSuVt/jphtXmv0/7Ay+q90alL2c7gWPs4LB5X9s=";
   };
 
   # numpy, scipy, shapely and Pillow for routing and its renders, ortools for the bus step.
@@ -21,10 +21,10 @@ let
   router = rustPlatform.buildRustPackage {
     pname = "grid-router";
     # The crate's own version (rust_router/Cargo.toml), which the Python side checks the library against.
-    version = "0.23.7";
+    version = "0.24.3";
     inherit src;
     sourceRoot = "${src.name}/rust_router";
-    cargoHash = "sha256-EL/dsEcZncvOXFGBRpvhVumIVlzUZJt2/Ooil3sppeM=";
+    cargoHash = "sha256-MrQHRqLHnBY90Eyjx72J6o0w8zuXPIWW18ajEjMkpDc=";
     nativeBuildInputs = [ python ];
     doCheck = false;
   };
