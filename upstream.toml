@@ -1,0 +1,71 @@
+# Where each package's new releases come from, checked every Monday by .github/workflows/upstream.yml
+# (.github/scripts/upstream.py).
+#
+# Where to look, one of:
+#   npm = "<package>"             the registry's latest version
+#   pypi = "<project>"            PyPI's latest version
+#   github-release = "<o>/<r>"    the latest release's tag, tag-regex picks the version out of it
+#   github-branch = "<o>/<r>"     the newest commit of `branch` (the default branch without one)
+#   gitlab-branch = "<path>"      the same on gitlab.com
+# current: the attribute that holds what's packaged now, `version` unless given. A commit may be shortened.
+# bump = "nix-update": a pull request with the new version and hashes, which CI builds. lockfile = "<o>/<r>" also moves
+#   the package-lock.json the package fetches from that repo to the release's commit. Without bump, an issue says
+#   what's new: those need a hand.
+
+[rea]
+npm = "rea-agents"
+bump = "nix-update"
+
+[kicad-mcp-pro]
+pypi = "kicad-mcp-pro"
+bump = "nix-update"
+
+[agentgateway]
+github-release = "agentgateway/agentgateway"
+tag-regex = "v(.+)"
+bump = "nix-update"
+
+[digikey-mcp]
+npm = "@darkdragonsastro/digikey-mcp"
+bump = "nix-update"
+lockfile = "darkdragonsastro/digikey-mcp"
+
+[jlcpcb-mcp]
+npm = "jlcpcb-mcp"
+bump = "nix-update"
+lockfile = "Eyalm321/jlcpcb-mcp"
+
+[mcp-searxng]
+npm = "mcp-searxng"
+bump = "nix-update"
+lockfile = "ihor-sokoliuk/mcp-searxng"
+
+[paperless-mcp]
+npm = "@baruchiro/paperless-mcp"
+bump = "nix-update"
+lockfile = "baruchiro/paperless-mcp"
+
+[supergateway]
+npm = "supergateway"
+bump = "nix-update"
+lockfile = "supercorp-ai/supergateway"
+
+# The release zip's name carries its build date, and the ARCompact patches are rebased per release.
+[ghidra]
+github-release = "NationalSecurityAgency/ghidra"
+tag-regex = "Ghidra_(.+)_build"
+
+# Moves with kicad-python's revision in kicad-mcp-pro.nix: their API definitions have to match.
+[kicad-master]
+gitlab-branch = "kicad/code/kicad"
+branch = "master"
+
+# A Rust crate inside with a cargo hash of its own.
+[kicad-routing-tools]
+github-branch = "drandyhaas/kicadroutingtools"
+current = "src.rev"
+
+# Data: a table whose format changed fails the build.
+[fdfdb]
+github-branch = "iTXTech/fdfdb"
+current = "src.rev"

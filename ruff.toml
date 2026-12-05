@@ -5,3 +5,7 @@ target-version = "py312"
 [lint]
 select = ["E", "F", "W", "B", "UP", "S"]
 ignore = ["E501"]
+
+# The CI scripts run nix, git and gh by name, with arguments they build themselves.
+[lint.per-file-ignores]
+".github/scripts/*.py" = ["S603", "S607"]

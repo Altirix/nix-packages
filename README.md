@@ -15,7 +15,8 @@ rea/            rea, rea-static, ghidra (12.2 with ARCompact)
 mcp/            digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, paperless-mcp, supergateway
 web/            agentgateway
 checks/         the lint check: deadnix, statix, shellcheck, ruff, actionlint, doc links
-.github/        CI (workflows/checks.yml), the weekly flake.lock pull request, Dependabot for actions
+upstream.toml   where each package's new releases come from (.github/workflows/upstream.yml)
+.github/        CI (workflows/checks.yml), the weekly upstream check and flake.lock pull request, Dependabot
 ```
 
 What has to move together lives in one directory: `kicad-master` and kicad-python share KiCad's API definitions, and
@@ -46,7 +47,31 @@ and pushes nothing; with the `ATTIC_PUBLIC_KEY` variable it also pulls from the 
 Pushes to `main` are what nix-config uses: its `flake.lock` pins a commit of `main`, and its own weekly lock update
 moves it forward.
 
+## Upstream updates
+
+Every Monday `upstream.yml` checks each package in `upstream.toml` against its upstream (npm, PyPI, GitHub releases,
+or the newest commit of a branch) and lists them all in the job summary. Behind ones get:
+
+- a pull request on `upstream/<package>`, for those nix-update can bump (REA, KiCad MCP Pro, agentgateway, the npm
+  servers, whose `package-lock.json` moves to the release's commit too). CI builds it; a patch that no longer applies
+  or a dependency that moved fails there, and gets fixed on the branch.
+- an issue labelled `upstream`, for the rest: KiCad master (moves with kicad-python), Ghidra (its ARCompact patches),
+  KiCadRoutingTools (a cargo hash of its own) and fdfdb (data that may change format).
+
+Both are refreshed, not duplicated, when upstream moves again. To check now:
+
+```sh
+gh workflow run upstream.yml
+```
+
+Or locally, without touching GitHub:
+
+```sh
+python3 .github/scripts/upstream.py --dry-run
+```
+
 Repository settings this needs:
 
 - Secret `ATTIC_TOKEN` and variable `ATTIC_PUBLIC_KEY`, as in nix-config.
-- Settings, Actions, General: "Allow GitHub Actions to create and approve pull requests", for the weekly lock update.
+- Settings, Actions, General: "Allow GitHub Actions to create and approve pull requests", for the weekly lock update
+  and the upstream bumps.
