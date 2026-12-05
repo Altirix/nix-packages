@@ -4,11 +4,11 @@
 # statically linked: building it means its Rust workspace and the admin UI's npm build, for a binary that runs as is.
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "agentgateway";
-  version = "1.7.0";
+  version = "1.8.1";
 
   src = fetchurl {
     url = "https://github.com/agentgateway/agentgateway/releases/download/v${finalAttrs.version}/agentgateway-linux-amd64";
-    hash = "sha256-Gy/AGi3inKETu7Yli1yuex6zxyQHHAnWh6RJEy8vQvg=";
+    hash = "sha256-ae0RnXlLdy6uq4TnOEBDqFV8OzNsehmIKErWglSbsZE=";
   };
 
   dontUnpack = true;
