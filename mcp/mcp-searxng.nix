@@ -4,25 +4,25 @@
 # dist/), which has no lockfile; the one from the release commit matches its dependencies.
 let
   lockfile = fetchurl {
-    # Release 2.11.0.
-    url = "https://raw.githubusercontent.com/ihor-sokoliuk/mcp-searxng/8b05e79e6e5e935582acbc13e8b34087add0adbb/package-lock.json";
-    hash = "sha256-GXLPXhA7ObnohknqvfZmP9/LBa4sGuef1BgtTlnUXYQ=";
+    # Release 2.12.0.
+    url = "https://raw.githubusercontent.com/ihor-sokoliuk/mcp-searxng/4b3f5c48e16803509db87d5a62da4897c0990d59/package-lock.json";
+    hash = "sha256-y/IojBIQz8Jy56VeC9FNg4868JBGAw0ozMmhyIGy6jY=";
   };
 in
 buildNpmPackage (finalAttrs: {
   pname = "mcp-searxng";
-  version = "2.11.0";
+  version = "2.12.0";
 
   src = fetchurl {
     url = "https://registry.npmjs.org/mcp-searxng/-/mcp-searxng-${finalAttrs.version}.tgz";
-    hash = "sha256-Aj5jzLRwA0oGDR8rhGzTwz0S0WJAKQEgiPbLd/47Va8=";
+    hash = "sha256-XmEYXD0aHoI7NnvnpzbxP2O9Z9xmyF+oWLUvGkrpxxA=";
   };
 
   postPatch = ''
     cp ${lockfile} package-lock.json
   '';
 
-  npmDepsHash = "sha256-javCwS77DHqRyAcUWlZhsgm84PqS5x/4ovUI+v4OriY=";
+  npmDepsHash = "sha256-9jfbQFg5I5oQoMpJ5JdpYBi8AWcmZHBxHHTUNQv8u9o=";
 
   nodejs = nodejs_24;
   # Already built, and prepack would rebuild it.
