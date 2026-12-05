@@ -70,16 +70,13 @@ let
       # serves: its bindings are generated from `kicad`'s own API definitions, the revision it pins
       # (kicad-master.nix), in place of its git submodule. Bump both together.
       kicad-python = pysuper.kicad-python.overridePythonAttrs (old: {
-        version = "0.9.0.dev0-76b47d2";
+        version = "0.10.0.dev0-224f78a";
         src = fetchFromGitLab {
           owner = "kicad/code";
           repo = "kicad-python";
-          rev = "76b47d25a826a56a301660f5f572dda968c84d59";
-          hash = "sha256-KdhkRjQ4JPy4tLBl+MhHmiRRbhVFs5BjfUKAc5EO46k=";
+          rev = "224f78a1db4e5ba2dfbd3b1ff52b4e2cad145733";
+          hash = "sha256-x9YGilvGR08Jf9XOPkXRT9h60uUwz8OAW72QYmUkGH4=";
         };
-        # create_items and update_items unpack the returned item twice (_item_from_message unpacks it already), so
-        # every created track or footprint raised after KiCad had made it.
-        patches = [ ./kicad-python-create-items.patch ];
         postUnpack = ''
           mkdir -p $sourceRoot/kicad/api
           cp -r ${kicad.base.src}/api/proto $sourceRoot/kicad/api/proto
