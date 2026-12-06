@@ -31,17 +31,16 @@ nix build .#kicad-master
 nix flake check
 ```
 
-## Balance from nix-config
+## Balance's NixOS module
 
-`balance/` also has a NixOS module, `services.balance`, with this flake's builds as its default packages. In
-nix-config's `flake.nix`, the input it already has:
+`balance/` also has a NixOS module, `services.balance`, with this flake's builds as its default packages. It holds
+nothing of the lab: any NixOS flake can use it. The input, without `follows` for its nixpkgs:
 
 ```nix
 inputs.nix-packages.url = "github:Altirix/nix-packages";
 ```
 
-Then in a host. nix-config runs it behind its edge host, which holds the name and the certificate, so Caddy on the
-Balance host is only the file server (nix-config's `modules/services/balance`):
+Then in a host:
 
 ```nix
 { inputs, ... }:
@@ -51,18 +50,15 @@ Balance host is only the file server (nix-config's `modules/services/balance`):
   services.balance = {
     enable = true;
     domain = "balance.example.org";
-    https = false;
-    # The address the edge connects from.
-    trustedProxies = [ "10.0.0.1" ];
-    trustedProxyHops = 2;
+    openFirewall = true;
   };
 }
 ```
 
-On a host that faces the internet itself, `domain` and `openFirewall = true` are enough: Caddy gets the certificate.
-Postgres, the attachment folder and Caddy are on the host by default. Every secret option takes a file path, never a
-value. [balance/README.md](balance/README.md) has the options, an external Postgres or S3 store, backups and what was
-proven.
+Postgres, the attachment folder and Caddy with its certificate are on the host by default. Every secret option takes
+a file path, never a value. [balance/README.md](balance/README.md) has the options, a proxy in front of Caddy, an
+external Postgres or S3 store, the receipt scan, backups and what was proven. What is the lab's own (its name, its edge
+in front, its backups) is in nix-config's `modules/services/balance`.
 
 ## nixpkgs
 

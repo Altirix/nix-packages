@@ -17,7 +17,12 @@ let
 
   cfg = config.services.balance;
   system = pkgs.stdenv.hostPlatform.system;
-  ownPackages = self.packages.${system} or { };
+  # This flake's builds, where it has them for the host's system.
+  ownPackage =
+    name:
+    self.packages.${system}.${name} or (throw ''
+      services.balance: Altirix/nix-packages builds ${name} for ${lib.concatStringsSep ", " (lib.attrNames self.packages)} only, not for ${system}. Set services.balance.package and services.balance.webPackage to builds of your own (balance/README.md, "Other systems").
+    '');
 
   stateDir = "/var/lib/balance";
   filesDir = "${stateDir}/files";
@@ -234,17 +239,17 @@ in
 
     package = mkOption {
       type = types.package;
-      default = ownPackages.balance-server;
+      default = ownPackage "balance-server";
       defaultText = literalExpression "nix-packages.packages.\${system}.balance-server";
       description = ''
         The server package: the API, the worker, the migration job and balance-admin. The default is the build of
-        Altirix/nix-packages, which its CI pushes to the lab's cache.
+        Altirix/nix-packages, with the nixpkgs that flake pins.
       '';
     };
 
     webPackage = mkOption {
       type = types.package;
-      default = ownPackages.balance-web;
+      default = ownPackage "balance-web";
       defaultText = literalExpression "nix-packages.packages.\${system}.balance-web";
       description = "The web app's static files.";
     };
@@ -312,7 +317,7 @@ in
     trustedProxies = mkOption {
       type = types.listOf types.str;
       default = [ ];
-      example = [ "10.0.0.1" ];
+      example = [ "192.0.2.1" ];
       description = ''
         Addresses or CIDR ranges of the proxies in front of Caddy: an edge host, a load balancer, a CDN. Caddy keeps
         the X-Forwarded-For they send and adds their address to it, so the API still finds each client's address
@@ -435,6 +440,12 @@ in
     };
 
     storage = {
+      path = mkOption {
+        type = types.path;
+        readOnly = true;
+        default = filesDir;
+        description = "Where the attachment files are with `storage.createLocally`, for a backup of your own.";
+      };
       createLocally = mkOption {
         type = types.bool;
         default = true;

@@ -59,7 +59,7 @@ let
       enable = true;
       domain = "balance.example.org";
       https = false;
-      trustedProxies = [ "10.0.0.1" ];
+      trustedProxies = [ "192.0.2.1" ];
       trustedProxyHops = 2;
       openFirewall = true;
     };
@@ -145,9 +145,9 @@ in
     # Plain HTTP only, no certificate asked for, the proxy trusted and its X-Forwarded-For left alone.
     jq -e '.apps.http.servers | to_entries | all(.value.listen == [":80"])' adapted.json > /dev/null
     if grep -q '"tls"' adapted.json; then exit 1; fi
-    jq -e '[.apps.http.servers[].trusted_proxies.ranges[]] == ["10.0.0.1"]' adapted.json > /dev/null
+    jq -e '[.apps.http.servers[].trusted_proxies.ranges[]] == ["192.0.2.1"]' adapted.json > /dev/null
     if grep -q 'X-Forwarded-For' adapted.json; then exit 1; fi
-    echo "Caddy behind a proxy: port 80 only, 10.0.0.1 trusted"
+    echo "Caddy behind a proxy: port 80 only, 192.0.2.1 trusted"
   '';
 
   balance-assertions = pkgs.writeText "balance-assertions" (lib.concatStringsSep "\n\n" [
@@ -155,7 +155,7 @@ in
     (expectAssertion "database" { services.balance = base // { database.createLocally = false; }; } "database.urlFile")
     (expectAssertion "anthropic" { services.balance = base // { scan.provider = "anthropic"; }; } "apiKeyFile")
     (expectAssertion "hops without a proxy" { services.balance = base // { trustedProxyHops = 2; }; } "trustedProxies must then list")
-    (expectAssertion "a proxy without hops" { services.balance = base // { trustedProxies = [ "10.0.0.1" ]; }; } "trustedProxies must then list")
+    (expectAssertion "a proxy without hops" { services.balance = base // { trustedProxies = [ "192.0.2.1" ]; }; } "trustedProxies must then list")
     (expectAssertion "caddy options without caddy" { services.balance = base // { reverseProxy = "none"; https = false; }; } "configure Caddy")
   ]);
 }

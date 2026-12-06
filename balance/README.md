@@ -47,7 +47,7 @@ The firewall stays closed unless you set `openFirewall = true`.
 
 ## Minimal host configuration
 
-The repository's [README](../README.md#balance-from-nix-config) shows the flake input. Then, in a host's
+The repository's [README](../README.md#balances-nixos-module) shows the flake input and the import. Then, in a host's
 configuration:
 
 ```nix
@@ -63,8 +63,29 @@ configuration:
 That is all for a single host. Postgres, the file folder, and Caddy are set up for you. Caddy gets a certificate for
 the domain, so the domain must point to the host.
 
-Do not make the `nix-packages` input follow your `nixpkgs`. The packages are built with the nixpkgs this flake pins. A
-different nixpkgs means a different build and no cache hit.
+Do not make the `nix-packages` input follow your `nixpkgs`. The packages are built and checked with the nixpkgs this
+flake pins. A different nixpkgs means a different build, which no check here covered and no binary cache holds.
+
+### Other systems
+
+This flake builds the packages for `x86_64-linux` only. On another system the module stops with a message that says
+so. Build them with your own nixpkgs and set both options:
+
+```nix
+{ inputs, pkgs, ... }:
+let
+  balance = pkgs.callPackage "${inputs.nix-packages}/balance" { };
+in
+{
+  services.balance = {
+    package = balance.balance-server;
+    webPackage = balance.balance-web;
+  };
+}
+```
+
+No such build was tried. The hash of the pnpm store in `default.nix` may differ on another system, because pnpm
+fetches the binaries of the build's platform.
 
 ## Options
 
@@ -84,6 +105,7 @@ different nixpkgs means a different build and no cache hit.
 | `database.createLocally`          | `true`                         | Local Postgres with peer login.                                                         |
 | `database.urlFile`                | none                           | File with a full `DATABASE_URL`, for an existing Postgres.                              |
 | `storage.createLocally`           | `true`                         | Files in `/var/lib/balance/files`.                                                      |
+| `storage.path`                    | read only                      | Where those files are, for a backup.                                                    |
 | `storage.s3.*`                    | none                           | `endpoint`, `bucket`, `region`, `accessKeyFile`, `secretKeyFile` for an S3 store.       |
 | `reverseProxy`                    | `caddy`                        | `none` leaves the proxy to you.                                                         |
 | `openFirewall`                    | `false`                        | Opens TCP 80 for Caddy, and with `https` TCP 443 and UDP 443.                           |
@@ -164,7 +186,7 @@ proxy in front does the rest.
     enable = true;
     domain = "balance.example.org";
     https = false;
-    trustedProxies = [ "10.0.0.1" ];
+    trustedProxies = [ "192.0.2.1" ];
     trustedProxyHops = 2;
   };
 
@@ -276,7 +298,7 @@ app.
   };
 
   services.restic.backups.balance = {
-    paths = [ "/var/backup/postgresql" "/var/lib/balance/files" ];
+    paths = [ "/var/backup/postgresql" config.services.balance.storage.path ];
     repository = "/mnt/backup/balance";
     passwordFile = config.sops.secrets.restic-password.path;
     timerConfig.OnCalendar = "*-*-* 03:45:00";
@@ -292,15 +314,15 @@ To restore, stop `balance-api` and `balance-worker`. Restore the dump with `pg_r
 
 ## Upgrades and rollbacks
 
-A new Balance commit lands here first (`default.nix` says how to bump it). nix-config then moves its `nix-packages`
-input forward and switches:
+A new Balance commit lands here first (`default.nix` says how to bump it). The flake of your host then moves its
+`nix-packages` input forward and switches:
 
 ```sh
 nix flake update nix-packages
 ```
 
 ```sh
-sudo nixos-rebuild switch --flake .#lab
+sudo nixos-rebuild switch --flake .#<host>
 ```
 
 The migration job runs before the new API starts. Migrations only go forward. A rollback to an older generation runs
@@ -341,7 +363,7 @@ These ran on one Linux machine with Nix and no KVM, on the commit `default.nix` 
 | The Caddy site from `config/Caddyfile` loads in Caddy and serves the CSP, cache rules, reader files, and body limit   | Proven (smoke checks)                           |
 | A NixOS system with the module builds, with local and with external services                                          | Proven                                          |
 | Behind a proxy, Caddy hands the API the client's address the proxy saw, and nobody else can set it                    | Proven (`balance-forwarded-for`)                |
-| Caddy behind a real proxy on another host: https at the proxy, the live stream through it                             | Not proven here. nix-config tests its edge.     |
+| Caddy behind a real proxy on another host: https at the proxy, the live stream through it                             | Proven with nginx (Altirix/nix-config).         |
 | The module's assertions                                                                                               | Proven                                          |
 | The units start in a booted NixOS with their sandbox: migrations, API, worker, Caddy, `balance-admin`, a join         | Proven once, on an earlier commit (VM test)     |
 | Node fails with `MemoryDenyWriteExecute`                                                                              | Proven with the kernel switch, not with systemd |

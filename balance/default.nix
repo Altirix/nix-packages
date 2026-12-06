@@ -1,8 +1,8 @@
 { callPackage, fetchFromGitHub, localSrc ? null }:
 
-# Balance, the lab's bill splitting server: the API, worker, migration job and balance-admin (balance-server), and the
-# web app's static files (balance-web), both from one commit of Altirix/balance and one pnpm store. The NixOS module
-# that runs them is module.nix (the flake's nixosModules.balance), its checks are checks.nix; see README.md.
+# Balance, a self-hosted bill splitting server: the API, worker, migration job and balance-admin (balance-server),
+# and the web app's static files (balance-web), both from one commit of Altirix/balance and one pnpm store. The NixOS
+# module that runs them is module.nix (the flake's nixosModules.balance), its checks are checks.nix; see README.md.
 #
 # To bump: set rev and the commit's date in version, set the source hash to "" and build (nix build .#balance-server),
 # then copy the hash from the mismatch error. The pnpm deps hash moves only when pnpm-lock.yaml does (git diff
