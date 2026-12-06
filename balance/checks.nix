@@ -100,6 +100,8 @@ let
         done
       done
       test -x "$admin/bin/balance-admin"
+      # The join links of `groups create` carry the site's address.
+      grep -qF -- "--base-url ${lib.escapeShellArg sys.config.services.balance.baseUrl}" "$admin/bin/balance-admin"
       if [ -n "$caddyConfig" ]; then
         caddy adapt --config "$caddyConfig" --adapter caddyfile > adapted.json
         grep -q 'Content-Security-Policy' adapted.json

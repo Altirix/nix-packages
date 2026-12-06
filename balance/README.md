@@ -252,14 +252,15 @@ sudo balance-admin groups list
 ```
 
 ```sh
-sudo balance-admin groups create --name "Flat 3" --currency EUR --member Ana --member Ben --base-url https://balance.example.org
+sudo balance-admin groups create --name "Flat 3" --currency EUR --member Ana --member Ben
 ```
 
 ```sh
 sudo balance-admin stats
 ```
 
-`groups create` prints the join link once. With `groupCreation = "operator"` this is the only way to make a group.
+`groups create` prints the join link once. The link starts with `baseUrl`: the wrapper passes it as `--base-url`,
+unless you give one yourself. With `groupCreation = "operator"` this is the only way to make a group.
 
 ## Backups
 

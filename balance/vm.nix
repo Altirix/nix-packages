@@ -55,8 +55,9 @@ pkgs.testers.runNixOSTest {
         assert code.strip() == "403", code
 
     with subtest("balance-admin groups create, then a join through the API"):
-        out = machine.succeed("balance-admin groups create --name VM --currency EUR --member Alice --member Bob --base-url https://balance.localhost")
-        m = re.search(r"/g#t=([^&\s]+)&g=([0-9a-f-]+)", out)
+        out = machine.succeed("balance-admin groups create --name VM --currency EUR --member Alice --member Bob")
+        # The link starts with the module's baseUrl, no --base-url was given.
+        m = re.search(r"https://balance\.localhost/g#t=([^&\s]+)&g=([0-9a-f-]+)", out)
         assert m, out
         token, group = m.group(1), m.group(2)
         machine.succeed(f"curl -fsSk -H 'Authorization: Bearer {token}' https://balance.localhost/v1/groups/{group} | jq -e '.name == \"VM\"'")

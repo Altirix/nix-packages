@@ -183,6 +183,18 @@ let
       echo "balance-admin: run it as root (sudo balance-admin ...): it starts a unit as ${cfg.user}" >&2
       exit 1
     fi
+    # `groups create` needs the site's address for the join link it prints: baseUrl, unless the caller gives one.
+    if [ "''${1:-}" = groups ] && [ "''${2:-}" = create ]; then
+      given=
+      for arg in "$@"; do
+        case "$arg" in
+          --base-url | --base-url=*) given=1 ;;
+        esac
+      done
+      if [ -z "$given" ]; then
+        set -- "$@" --base-url ${lib.escapeShellArg cfg.baseUrl}
+      fi
+    fi
     exec ${config.systemd.package}/bin/systemd-run --quiet --pipe --wait --collect --service-type=exec \
       --unit="balance-admin-$$" \
       ${
@@ -250,7 +262,10 @@ in
       type = types.str;
       default = "https://${cfg.domain}";
       defaultText = literalExpression ''"https://''${config.services.balance.domain}"'';
-      description = "The public address of the site. balance-admin puts it in the join links it prints.";
+      description = ''
+        The public address of the site, with no path. `balance-admin groups create` puts it in the join link it
+        prints, unless it is called with a `--base-url` of its own.
+      '';
     };
 
     user = mkOption {
