@@ -51,7 +51,7 @@ npm = "supergateway"
 bump = "nix-update"
 lockfile = "supercorp-ai/supergateway"
 
-# The release zip's name carries its build date, and the ARCompact patches are rebased per release.
+# nixpkgs' ghidra-bin, so a new release arrives with the lock update. The ARCompact patches are rebased per release.
 [ghidra]
 github-release = "NationalSecurityAgency/ghidra"
 tag-regex = "Ghidra_(.+)_build"
