@@ -1,19 +1,21 @@
 # nix-packages
 
 The packages [nix-config](https://github.com/Altirix/nix-config) runs that nixpkgs lacks or has too old: KiCad's
-development branch and the MCP server built against it, REA with its Ghidra, and the smaller MCP servers. They build
+development branch and the MCP server built against it, REA with its Ghidra, the smaller MCP servers, and Balance with
+its NixOS module. They build
 here, on their own CI, and land in the lab's attic cache, so nix-config's hosts and checks pull them instead of
 compiling KiCad on every change.
 
 ## Layout
 
 ```
-flake.nix       packages.x86_64-linux.*, and checks: every package plus lint
+flake.nix       packages.x86_64-linux.*, nixosModules.balance, and checks: every package, Balance's checks, lint
 packages.nix    every package and what it's built with
 kicad/          kicad-master, kicad-mcp-pro (+ its Python set, kicad-python), kicad-routing-tools
 rea/            rea, rea-static, ghidra (12.2 with ARCompact)
 mcp/            digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, paperless-mcp, supergateway
 web/            agentgateway
+balance/        balance-server, balance-web, the NixOS module services.balance, its checks and VM test (README.md)
 checks/         the lint check: deadnix, statix, shellcheck, ruff, actionlint, doc links
 upstream.toml   where each package's new releases come from (.github/workflows/upstream.yml)
 .github/        CI (workflows/checks.yml), the weekly upstream check and flake.lock pull request, Dependabot
@@ -28,6 +30,40 @@ REA checks the Ghidra version it gets. Each `.nix` file says where its source co
 nix build .#kicad-master
 nix flake check
 ```
+
+## Balance from nix-config
+
+`balance/` also has a NixOS module, `services.balance`, with this flake's builds as its default packages. In
+nix-config's `flake.nix`, the input it already has:
+
+```nix
+inputs.nix-packages.url = "github:Altirix/nix-packages";
+```
+
+Then in a host:
+
+```nix
+{ inputs, config, ... }:
+{
+  imports = [ inputs.nix-packages.nixosModules.balance ];
+
+  services.balance = {
+    enable = true;
+    domain = "balance.example.org";
+    openFirewall = true;
+    # Hosted receipt scan: the key is a file, from sops-nix (config.sops.secrets.<name>.path) or agenix
+    # (config.age.secrets.<name>.path).
+    scan = {
+      provider = "anthropic";
+      anthropic.apiKeyFile = config.sops.secrets.anthropic-api-key.path;
+    };
+  };
+}
+```
+
+Postgres, the attachment folder and Caddy are on the host by default. Every secret option takes a file path, never a
+value. [balance/README.md](balance/README.md) has the options, an external Postgres or S3 store, backups and what was
+proven.
 
 ## nixpkgs
 
@@ -56,7 +92,8 @@ or the newest commit of a branch) and lists them all in the job summary. Behind 
   servers, whose `package-lock.json` moves to the release's commit too). CI builds it; a patch that no longer applies
   or a dependency that moved fails there, and gets fixed on the branch.
 - an issue labelled `upstream`, for the rest: KiCad master (moves with kicad-python), Ghidra (its ARCompact patches),
-  KiCadRoutingTools (a cargo hash of its own) and fdfdb (data that may change format).
+  KiCadRoutingTools (a cargo hash of its own), fdfdb (data that may change format) and Balance (a pnpm deps hash that
+  moves with its lockfile).
 
 Both are refreshed, not duplicated, when upstream moves again. To check now:
 
