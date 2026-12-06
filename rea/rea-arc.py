@@ -26,7 +26,7 @@ EDITS = [
      r'\1 case 93: return "arc";', 1),
     # The families, which every architecture schema is built from.
     ("families",
-     r'(BINARY_ARCHITECTURES = \[[^\]]*"hexagon",\s*"xtensa")(\s*\])',
+     r'(BINARY_ARCHITECTURES = \[[^\]]*"hexagon",\s*"xtensa")(,\s*"8051"\s*\])',
      r'\1, "arc"\2', 1),
     # ELF only: kept out of the Mach-O and PE target schemas, like xtensa.
     ("header exclusions",
@@ -38,23 +38,20 @@ EDITS = [
     ("ida", r'(\bxtensa: "unsupported")', r'\1, arc: "unsupported"', 1),
     # Raw binaries: selectable, 32-bit, 2-byte aligned entry (ARCompact mixes 16- and 32-bit instructions).
     ("raw families",
-     r'(BINARY_ARCHITECTURES = \[\s*"x86",\s*"x86_64",\s*"arm",\s*"arm64",\s*"6502",\s*"m68k")(\s*\])',
+     r'(BINARY_ARCHITECTURES = \[\s*"x86",\s*"x86_64",\s*"arm",\s*"arm64",\s*"6502",\s*"m68k",\s*"8051")(\s*\])',
      r'\1, "arc"\2', 1),
     ("raw address width",
      r'(architecture === "x86" \|\| architecture === "arm" \|\| architecture === "m68k")( \? 4294967295n)',
      r'\1 || architecture === "arc"\2', 1),
     ("raw alignment",
-     r'if \(architecture\.data === "m68k" && entry\.value\.value % 2n !== 0n\) return err\(\{\s*'
-     r'reason: `raw-binary m68k entry_point',
-     'if ((architecture.data === "m68k" || architecture.data === "arc") && entry.value.value % 2n !== 0n) '
-     'return err({ reason: `raw-binary ${architecture.data} entry_point', 1),
-    ("raw refusal text",
-     r'\(x86, x86_64, arm, arm64, 6502, or m68k\)',
-     '(x86, x86_64, arm, arm64, 6502, m68k, or arc)', 1),
+     r'if \(architecture\.data === "m68k" && entry\.value % 2n !== 0n\) return selectionRejected\(`raw-binary m68k entry_point',
+     'if ((architecture.data === "m68k" || architecture.data === "arc") && entry.value % 2n !== 0n) '
+     'return selectionRejected(`raw-binary ${architecture.data} entry_point', 1),
+    # The refusal text lists the raw families itself (Intl.ListFormat over the list above).
     ("raw ghidra language",
-     r'(ghidraRawBinaryLanguage = \(architecture\) => \{\s*switch \(architecture\) \{)',
+     r'(switch \(architecture\) \{)(\s*case "6502": return \{\s*languageId: "6502:LE:16:default")',
      r'\1 case "arc": return { languageId: "ARCompact:LE:32:default", compilerSpecId: "default", '
-     r'defaultAddressSpace: "ram" };', 1),
+     r'defaultAddressSpace: "ram" };\2', 1),
 ]
 
 
@@ -76,7 +73,7 @@ def patch(tree):
             path.write_text(text)
 
 
-RAW_FAMILIES = {"x86", "x86_64", "arm", "arm64", "6502", "m68k"}
+RAW_FAMILIES = {"x86", "x86_64", "arm", "arm64", "6502", "m68k", "8051"}
 
 
 def patch_catalog(dist):
