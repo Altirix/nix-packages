@@ -70,7 +70,9 @@ let
       # serves: its bindings are generated from `kicad`'s own API definitions, the revision it pins
       # (kicad-master.nix), in place of its git submodule. Bump both together.
       kicad-python = pysuper.kicad-python.overridePythonAttrs (old: {
-        version = "0.10.0.dev0-224f78a";
+        # The version of its pyproject.toml and the commit's date: nixpkgs checks a version against the wheel's
+        # unless it has `unstable-`.
+        version = "0.10.0.dev0-unstable-2026-11-27";
         src = fetchFromGitLab {
           owner = "kicad/code";
           repo = "kicad-python";
