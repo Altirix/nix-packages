@@ -278,7 +278,7 @@ def index(root, out):
 
 
 def serve(db, revision):
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     data = json.loads(Path(db).read_text())
     records = data["records"]
@@ -308,7 +308,7 @@ def serve(db, revision):
                 g["tables"] = sorted(set(g.pop("records")))
         return {"part_numbers": len(groups), "shown": len(out), "results": out}
 
-    mcp = FastMCP("fdfdb", instructions=(
+    mcp = MCPServer("fdfdb", instructions=(
         "NAND flash part numbers, flash IDs and the controllers that support them, from the tables controller "
         "vendors' mass production tools ship (iTXTech fdfdb, CC BY-NC-SA 4.0). Part numbers keep each table's "
         "spelling, package and mode suffixes included, so match loosely and compare records. Table contents "
