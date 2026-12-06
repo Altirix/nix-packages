@@ -17,6 +17,7 @@ mcp/            digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, paperless-mcp, supe
 web/            agentgateway
 balance/        balance-server, balance-web, the NixOS module services.balance, its checks and VM test (README.md)
 checks/         the lint check: deadnix, statix, shellcheck, ruff, actionlint, doc links
+claude/         working notes for AI assistant sessions, not for humans
 upstream.toml   where each package's new releases come from (.github/workflows/upstream.yml)
 .github/        CI (workflows/checks.yml), the weekly upstream check and flake.lock pull request, Dependabot
 ```
@@ -31,19 +32,19 @@ nix build .#kicad-master
 nix flake check
 ```
 
-## Balance from nix-config
+## Balance's NixOS module
 
-`balance/` also has a NixOS module, `services.balance`, with this flake's builds as its default packages. In
-nix-config's `flake.nix`, the input it already has:
+`balance/` has a NixOS module, `services.balance`. Its default packages are the builds of this flake. The module has
+no values of the lab, so any NixOS flake can use it. Add the input. Do not set `follows` for its nixpkgs:
 
 ```nix
 inputs.nix-packages.url = "github:Altirix/nix-packages";
 ```
 
-Then in a host:
+Then, in a host:
 
 ```nix
-{ inputs, config, ... }:
+{ inputs, ... }:
 {
   imports = [ inputs.nix-packages.nixosModules.balance ];
 
@@ -51,19 +52,13 @@ Then in a host:
     enable = true;
     domain = "balance.example.org";
     openFirewall = true;
-    # Hosted receipt scan: the key is a file, from sops-nix (config.sops.secrets.<name>.path) or agenix
-    # (config.age.secrets.<name>.path).
-    scan = {
-      provider = "anthropic";
-      anthropic.apiKeyFile = config.sops.secrets.anthropic-api-key.path;
-    };
   };
 }
 ```
 
-Postgres, the attachment folder and Caddy are on the host by default. Every secret option takes a file path, never a
-value. [balance/README.md](balance/README.md) has the options, an external Postgres or S3 store, backups and what was
-proven.
+By default, Postgres, the attachment folder, and Caddy with its certificate are on the host. Each secret option takes
+a file path, never a value. [balance/README.md](balance/README.md) has all options. The settings of the lab are in
+nix-config (`modules/services/balance`).
 
 ## nixpkgs
 

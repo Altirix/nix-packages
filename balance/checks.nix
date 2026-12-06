@@ -1,6 +1,7 @@
 # Balance's checks beside its packages (flake.nix `checks`, each a CI job): two smoke runs of the built programs in the
-# build sandbox, the module in two host configurations, and its assertions. All cheap next to the packages. The NixOS
-# VM test (vm.nix) isn't one of them: it needs KVM to finish in reasonable time.
+# build sandbox, the X-Forwarded-For Caddy hands the API, the module in three host configurations, and its assertions.
+# All cheap next to the packages. The NixOS VM test (vm.nix) isn't one of them: it needs KVM to finish in reasonable
+# time.
 { self, pkgs, nixpkgs }:
 let
   inherit (pkgs) lib;
@@ -53,12 +54,21 @@ let
         anthropic.apiKeyFile = "/run/secrets/anthropic-api-key";
       };
     };
+    # Caddy as the file server behind a proxy that holds the certificate and the public name.
+    proxied.services.balance = {
+      enable = true;
+      domain = "balance.example.org";
+      https = false;
+      trustedProxies = [ "192.0.2.1" ];
+      trustedProxyHops = 2;
+      openFirewall = true;
+    };
   };
 
   # What the module generates for one configuration: the systemd units (no secret in them), the admin wrapper and,
-  # with Caddy, the Caddy config (checked with `caddy adapt`). The whole system is evaluated, which runs every
-  # assertion, but not built: that would be a NixOS closure per CI job.
-  moduleCheck = name: config:
+  # with Caddy, the Caddy config (checked with `caddy adapt`, then by `extra` on adapted.json). The whole system is
+  # evaluated, which runs every assertion, but not built: that would be a NixOS closure per CI job.
+  moduleCheck = name: config: extra:
     let
       sys = evalSystem config;
       inherit (sys.config.systemd) units;
@@ -72,7 +82,10 @@ let
       migrate = unit "balance-migrate.service";
       admin = lib.findFirst (p: (p.name or "") == "balance-admin") null sys.config.environment.systemPackages;
       caddyConfig = if caddy.enable then caddy.configFile else "";
-      nativeBuildInputs = [ pkgs.caddy ];
+      nativeBuildInputs = [
+        pkgs.caddy
+        pkgs.jq
+      ];
     } ''
       echo "system: $toplevel"
       for u in "$api" "$worker" "$migrate"; do
@@ -87,12 +100,15 @@ let
         done
       done
       test -x "$admin/bin/balance-admin"
+      # The join links of `groups create` carry the site's address.
+      grep -qF -- "--base-url ${lib.escapeShellArg sys.config.services.balance.baseUrl}" "$admin/bin/balance-admin"
       if [ -n "$caddyConfig" ]; then
         caddy adapt --config "$caddyConfig" --adapter caddyfile > adapted.json
         grep -q 'Content-Security-Policy' adapted.json
         grep -q 'flush_interval' adapted.json
         echo "Caddy config adapts"
       fi
+      ${extra}
       touch $out
     '';
 
@@ -116,12 +132,30 @@ in
     groupCreation = "operator";
   };
 
-  balance-module-local = moduleCheck "local" configs.local;
-  balance-module-external = moduleCheck "external" configs.external;
+  balance-forwarded-for = import ./forwarded-for.nix { inherit pkgs; server = own.balance-server; web = own.balance-web; };
+
+  balance-module-local = moduleCheck "local" configs.local ''
+    # https, and the Caddyfile's own X-Forwarded-For.
+    jq -e '.apps.http.servers | to_entries | any(.value.listen | index(":443"))' adapted.json > /dev/null
+    grep -q 'X-Forwarded-For' adapted.json
+    if grep -q 'trusted_proxies' adapted.json; then exit 1; fi
+  '';
+  balance-module-external = moduleCheck "external" configs.external "";
+  balance-module-proxied = moduleCheck "proxied" configs.proxied ''
+    # Plain HTTP only, no certificate asked for, the proxy trusted and its X-Forwarded-For left alone.
+    jq -e '.apps.http.servers | to_entries | all(.value.listen == [":80"])' adapted.json > /dev/null
+    if grep -q '"tls"' adapted.json; then exit 1; fi
+    jq -e '[.apps.http.servers[].trusted_proxies.ranges[]] == ["192.0.2.1"]' adapted.json > /dev/null
+    if grep -q 'X-Forwarded-For' adapted.json; then exit 1; fi
+    echo "Caddy behind a proxy: port 80 only, 192.0.2.1 trusted"
+  '';
 
   balance-assertions = pkgs.writeText "balance-assertions" (lib.concatStringsSep "\n\n" [
     (expectAssertion "storage" { services.balance = base // { storage.createLocally = false; }; } "storage.s3.endpoint")
     (expectAssertion "database" { services.balance = base // { database.createLocally = false; }; } "database.urlFile")
     (expectAssertion "anthropic" { services.balance = base // { scan.provider = "anthropic"; }; } "apiKeyFile")
+    (expectAssertion "hops without a proxy" { services.balance = base // { trustedProxyHops = 2; }; } "trustedProxies must then list")
+    (expectAssertion "a proxy without hops" { services.balance = base // { trustedProxies = [ "192.0.2.1" ]; }; } "trustedProxies must then list")
+    (expectAssertion "caddy options without caddy" { services.balance = base // { reverseProxy = "none"; https = false; }; } "configure Caddy")
   ]);
 }

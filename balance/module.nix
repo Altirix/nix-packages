@@ -17,7 +17,12 @@ let
 
   cfg = config.services.balance;
   system = pkgs.stdenv.hostPlatform.system;
-  ownPackages = self.packages.${system} or { };
+  # This flake's builds, where it has them for the host's system.
+  ownPackage =
+    name:
+    self.packages.${system}.${name} or (throw ''
+      services.balance: Altirix/nix-packages builds ${name} for ${lib.concatStringsSep ", " (lib.attrNames self.packages)} only, not for ${system}. Set services.balance.package and services.balance.webPackage to builds of your own (balance/README.md, "Other systems").
+    '');
 
   stateDir = "/var/lib/balance";
   filesDir = "${stateDir}/files";
@@ -183,6 +188,18 @@ let
       echo "balance-admin: run it as root (sudo balance-admin ...): it starts a unit as ${cfg.user}" >&2
       exit 1
     fi
+    # `groups create` needs the site's address for the join link it prints: baseUrl, unless the caller gives one.
+    if [ "''${1:-}" = groups ] && [ "''${2:-}" = create ]; then
+      given=
+      for arg in "$@"; do
+        case "$arg" in
+          --base-url | --base-url=*) given=1 ;;
+        esac
+      done
+      if [ -z "$given" ]; then
+        set -- "$@" --base-url ${lib.escapeShellArg cfg.baseUrl}
+      fi
+    fi
     exec ${config.systemd.package}/bin/systemd-run --quiet --pipe --wait --collect --service-type=exec \
       --unit="balance-admin-$$" \
       ${
@@ -210,7 +227,11 @@ let
     configDir = "${cfg.package}/share/balance";
     upstream = apiAddress;
     webRoot = cfg.webPackage;
+    behindProxy = cfg.trustedProxies != [ ];
   };
+
+  # Caddy's address for the site. A bare name gets a certificate and https, http:// is plain HTTP on port 80.
+  siteAddress = if cfg.https then cfg.domain else "http://${cfg.domain}";
 in
 {
   options.services.balance = {
@@ -218,17 +239,17 @@ in
 
     package = mkOption {
       type = types.package;
-      default = ownPackages.balance-server;
+      default = ownPackage "balance-server";
       defaultText = literalExpression "nix-packages.packages.\${system}.balance-server";
       description = ''
         The server package: the API, the worker, the migration job and balance-admin. The default is the build of
-        Altirix/nix-packages, which its CI pushes to the lab's cache.
+        Altirix/nix-packages, with the nixpkgs that flake pins.
       '';
     };
 
     webPackage = mkOption {
       type = types.package;
-      default = ownPackages.balance-web;
+      default = ownPackage "balance-web";
       defaultText = literalExpression "nix-packages.packages.\${system}.balance-web";
       description = "The web app's static files.";
     };
@@ -237,7 +258,8 @@ in
       type = types.str;
       example = "balance.example.org";
       description = ''
-        The public host name. Caddy serves it and gets its certificate. It also gives the default of `baseUrl`.
+        The public host name. Caddy serves it and, with `https`, gets its certificate. It also gives the default of
+        `baseUrl`.
       '';
     };
 
@@ -245,7 +267,10 @@ in
       type = types.str;
       default = "https://${cfg.domain}";
       defaultText = literalExpression ''"https://''${config.services.balance.domain}"'';
-      description = "The public address of the site. balance-admin puts it in the join links it prints.";
+      description = ''
+        The public address of the site, with no path. `balance-admin groups create` puts it in the join link it
+        prints, unless it is called with a `--base-url` of its own.
+      '';
     };
 
     user = mkOption {
@@ -284,7 +309,32 @@ in
       default = 1;
       description = ''
         Proxies between the internet and the API (TRUSTED_PROXY_HOPS, see "The client IP and the proxy" in
-        deploy/README.md of Altirix/balance). 1 for Caddy alone. Add one for each CDN or proxy in front of it.
+        deploy/README.md of Altirix/balance). 1 for Caddy alone. Add one for each CDN or proxy in front of it, and
+        list those in `trustedProxies`.
+      '';
+    };
+
+    trustedProxies = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "192.0.2.1" ];
+      description = ''
+        Addresses or CIDR ranges of the proxies in front of Caddy: an edge host, a load balancer, a CDN. Caddy keeps
+        the X-Forwarded-For they send and adds their address to it, so the API still finds each client's address
+        (`trustedProxyHops`, 2 for one proxy in front). From every other address Caddy replaces the header, as it
+        does when this is empty. Only with `reverseProxy = "caddy"`. It becomes `trusted_proxies` in the `servers`
+        block of Caddy's global options, so it holds for every site of this Caddy.
+      '';
+    };
+
+    https = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Caddy gets a certificate for `domain` and serves https. False: Caddy serves `domain` over plain HTTP on port
+        80 and asks for no certificate, for a proxy in front that holds the certificate and the public name (list
+        it in `trustedProxies`). The app only works over https in the browser, so that proxy must serve it. Only
+        with `reverseProxy = "caddy"`.
       '';
     };
 
@@ -390,6 +440,12 @@ in
     };
 
     storage = {
+      path = mkOption {
+        type = types.path;
+        readOnly = true;
+        default = filesDir;
+        description = "Where the attachment files are with `storage.createLocally`, for a backup of your own.";
+      };
       createLocally = mkOption {
         type = types.bool;
         default = true;
@@ -446,7 +502,9 @@ in
     openFirewall = mkOption {
       type = types.bool;
       default = false;
-      description = "Open TCP 80 and 443 and UDP 443 for Caddy. Only with `reverseProxy = \"caddy\"`.";
+      description = ''
+        Open Caddy's ports: TCP 80, and with `https` TCP 443 and UDP 443. Only with `reverseProxy = "caddy"`.
+      '';
     };
 
     webRoot = mkOption {
@@ -610,6 +668,14 @@ in
           assertion = cfg.reverseProxy != "caddy" || cfg.trustedProxyHops >= 1;
           message = "services.balance: with reverseProxy = \"caddy\", Caddy is one proxy hop, so trustedProxyHops must be at least 1.";
         }
+        {
+          assertion = cfg.reverseProxy != "caddy" || (cfg.trustedProxyHops >= 2) == (cfg.trustedProxies != [ ]);
+          message = "services.balance: with reverseProxy = \"caddy\", trustedProxyHops is 1 when clients connect to Caddy, and one more for each proxy in front of it, which trustedProxies must then list. Otherwise every user shares one rate limit, or the API believes an address a client wrote.";
+        }
+        {
+          assertion = cfg.reverseProxy == "caddy" || (cfg.https && cfg.trustedProxies == [ ]);
+          message = "services.balance: https and trustedProxies configure Caddy. With reverseProxy = \"none\", leave them as they are and set up your own proxy.";
+        }
       ];
 
       users.users.${cfg.user} = {
@@ -732,7 +798,12 @@ in
     (mkIf (cfg.reverseProxy == "caddy") {
       services.caddy = {
         enable = true;
-        virtualHosts.${cfg.domain} = {
+        globalConfig = mkIf (cfg.trustedProxies != [ ]) ''
+          servers {
+            trusted_proxies static ${lib.concatStringsSep " " cfg.trustedProxies}
+          }
+        '';
+        virtualHosts.${siteAddress} = {
           # config/Caddyfile discards the access log (no client IPs in files); the site body carries that block.
           logFormat = null;
           extraConfig = "import ${site}";
@@ -743,11 +814,8 @@ in
         wants = [ "balance-api.service" ];
       };
       networking.firewall = mkIf cfg.openFirewall {
-        allowedTCPPorts = [
-          80
-          443
-        ];
-        allowedUDPPorts = [ 443 ];
+        allowedTCPPorts = [ 80 ] ++ optional cfg.https 443;
+        allowedUDPPorts = optional cfg.https 443;
       };
     })
 
