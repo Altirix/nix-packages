@@ -75,5 +75,4 @@ current = "src.rev"
 # Upstream's default branch.
 [balance-server]
 github-branch = "Altirix/balance"
-branch = "claude/gracious-maxwell-j75nzc"
 current = "src.rev"
