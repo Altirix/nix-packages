@@ -1,71 +1,15 @@
 { lib, python313, fetchPypi, fetchFromGitLab, kicad }:
 
 # KiCad MCP Pro: schematic and board reading and editing, KiCad's own ERC/DRC, DFM, BOM and manufacturing exports
-# (kicad-cli, on the server's PATH). Newer than nixpkgs on several fronts, so it gets a Python package set of its
-# own: the MCP SDK 2.x (with mcp-types, httpx2 and httpcore2 to match), kicad-python from git (built against `kicad`,
-# the KiCad it talks to) and kicad-sch-api. Nothing outside this server sees them. Tests are off for the
-# overridden ones, upstream runs them; check `kicad-mcp-pro --help` after a bump.
+# (kicad-cli, on the server's PATH). It gets a Python package set of its own for what nixpkgs lacks: kicad-python
+# from git (built against `kicad`, the KiCad it talks to) and kicad-sch-api. Nothing outside this server sees them.
+# Tests are off for the overridden one, upstream runs them; check `kicad-mcp-pro --help` after a bump.
 let
   pypi = pname: version: hash: fetchPypi { inherit pname version hash; };
 
   python = python313.override {
     self = python;
     packageOverrides = pyself: pysuper: {
-      httpcore2 = pysuper.httpcore2.overridePythonAttrs (_: {
-        version = "2.16.0";
-        src = pypi "httpcore2" "2.16.0" "sha256-xyzQQTVjsX4c2DVGd9/4h0ZvjsJVFnl1npMSZTRChkM=";
-        # Only reads its version, which the build sets.
-        postPatch = ''
-          substituteInPlace pyproject.toml --replace-fail '"uv-dynamic-versioning>=0.14.1"' '"uv-dynamic-versioning"'
-        '';
-        preCheck = "";
-        doCheck = false;
-      });
-
-      httpx2 = pysuper.httpx2.overridePythonAttrs (old: {
-        version = "2.16.0";
-        src = pypi "httpx2" "2.16.0" "sha256-DVTJgSjo8v9/u94Pyow1nl8DLt6qqsRDzbfzH2hbzX8=";
-        postPatch = ''
-          substituteInPlace pyproject.toml --replace-fail '"uv-dynamic-versioning>=0.14.1"' '"uv-dynamic-versioning"'
-        '';
-        preCheck = "";
-        dependencies = old.dependencies ++ [ pyself.truststore ];
-        pythonRelaxDeps = [ "idna" ];
-        doCheck = false;
-      });
-
-      mcp-types = pyself.buildPythonPackage {
-        pname = "mcp-types";
-        version = "2.3.0";
-        pyproject = true;
-        src = pypi "mcp_types" "2.3.0" "sha256-0eRlSe2zXuGalJQPzubRrd1+WJq36pLdqD9dhHgfw2I=";
-        build-system = [ pyself.hatchling pyself.uv-dynamic-versioning ];
-        dependencies = [ pyself.pydantic pyself.typing-extensions ];
-        pythonImportsCheck = [ "mcp_types" ];
-      };
-
-      mcp = pysuper.mcp.overridePythonAttrs (_: {
-        version = "2.3.0";
-        src = pypi "mcp" "2.3.0" "sha256-ixR6UEQc8FnciMaE4K7tNofwqg85xs3nuQMw7/0rNNg=";
-        postPatch = "";
-        dependencies = with pyself; [
-          anyio
-          httpx2
-          jsonschema
-          mcp-types
-          opentelemetry-api
-          pydantic
-          pyjwt
-          python-multipart
-          sse-starlette
-          starlette
-          typing-extensions
-          typing-inspection
-          uvicorn
-        ] ++ pyself.pyjwt.optional-dependencies.crypto;
-        doCheck = false;
-      });
-
       # Its main branch, for the headless API (open_document, create_document) that KiCad's development branch
       # serves: its bindings are generated from `kicad`'s own API definitions, the revision it pins
       # (kicad-master.nix), in place of its git submodule. Bump both together.
