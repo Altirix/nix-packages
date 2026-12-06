@@ -16,7 +16,7 @@
 npm = "rea-agents"
 bump = "nix-update"
 
-# Five patches ride on it (kicad/kicad-mcp-pro-*.patch): a bump whose check fails needs them rebased before it's merged.
+# Six patches ride on it (kicad/kicad-mcp-pro-*.patch): a bump whose check fails needs them rebased before it's merged.
 [kicad-mcp-pro]
 pypi = "kicad-mcp-pro"
 bump = "nix-update"
