@@ -9,18 +9,19 @@ Altirix/balance) stays the way to run Balance on other systems.
 **No NixOS host has run this module yet.** The packages build and run. A full NixOS system with the module builds, and
 a VM test of it passed. See [What was proven](#what-was-proven) before you rely on it.
 
-| File                    | What it is                                                                     |
-| ----------------------- | ------------------------------------------------------------------------------ |
-| `default.nix`           | The source (commit and hash), the pnpm deps hash, and how to bump them.        |
-| `pnpm-deps.nix`         | The pnpm store, one fixed-output fetch shared by the server and the web app.   |
-| `server.nix`            | `balance-server`: the API, the worker, the migration job and `balance-admin`.  |
-| `prune-node-modules.sh` | Cuts the server's `node_modules` down to what it runs.                         |
-| `web.nix`               | `balance-web`: the web app's static files.                                     |
-| `module.nix`            | The NixOS module.                                                              |
-| `caddy.nix`             | The Caddy site, cut from upstream's `config/Caddyfile`.                        |
-| `checks.nix`            | The smoke, module and assertion checks (flake checks, so CI runs them).        |
-| `smoke.nix`, `smoke.sh` | The smoke test in the build sandbox.                                           |
-| `vm.nix`                | The NixOS VM test. Not a flake check: `nix build -L .#balance-vm-test`.        |
+| File                                    | What it is                                                                    |
+| --------------------------------------- | ----------------------------------------------------------------------------- |
+| `default.nix`                           | The source (commit and hash), the pnpm deps hash, and how to bump them.       |
+| `pnpm-deps.nix`                         | The pnpm store, one fixed-output fetch shared by the server and the web app.  |
+| `server.nix`                            | `balance-server`: the API, the worker, the migration job and `balance-admin`. |
+| `prune-node-modules.sh`                 | Cuts the server's `node_modules` down to what it runs.                        |
+| `web.nix`                               | `balance-web`: the web app's static files.                                    |
+| `module.nix`                            | The NixOS module.                                                             |
+| `caddy.nix`                             | The Caddy site, cut from upstream's `config/Caddyfile`.                       |
+| `checks.nix`                            | The smoke, module and assertion checks (flake checks, so CI runs them).       |
+| `smoke.nix`, `smoke.sh`                 | The smoke test in the build sandbox.                                          |
+| `forwarded-for.nix`, `forwarded-for.sh` | The `X-Forwarded-For` Caddy gives the API, alone and behind a proxy.          |
+| `vm.nix`                                | The NixOS VM test. Not a flake check: `nix build -L .#balance-vm-test`.       |
 
 ## What you get
 
@@ -74,7 +75,9 @@ different nixpkgs means a different build and no cache hit.
 | `baseUrl`                         | `https://<domain>`             | The site address in the join links of `balance-admin`.                                  |
 | `package`, `webPackage`           | this flake's builds            | The server and the web files. Point them at other builds to use another cache.          |
 | `listen.host`, `listen.port`      | `127.0.0.1`, `8787`            | Where the API listens. The API takes no unix socket.                                    |
-| `trustedProxyHops`                | `1`                            | Proxies in front of the API. Add one for each CDN in front of Caddy.                    |
+| `trustedProxyHops`                | `1`                            | Proxies in front of the API. Add one for each proxy in front of Caddy.                  |
+| `trustedProxies`                  | `[ ]`                          | Addresses of the proxies in front of Caddy. See "Behind another proxy".                 |
+| `https`                           | `true`                         | `false`: Caddy serves plain HTTP on port 80, for a proxy in front that holds the name.  |
 | `groupCreation`                   | `open`                         | `operator`: only `balance-admin groups create` makes groups.                            |
 | `limitsFile`                      | the package's `limits.json`    | Rate limits, quotas, caps, retention.                                                   |
 | `logLevel`                        | `info`                         | Log level of the API and the worker.                                                    |
@@ -83,7 +86,7 @@ different nixpkgs means a different build and no cache hit.
 | `storage.createLocally`           | `true`                         | Files in `/var/lib/balance/files`.                                                      |
 | `storage.s3.*`                    | none                           | `endpoint`, `bucket`, `region`, `accessKeyFile`, `secretKeyFile` for an S3 store.       |
 | `reverseProxy`                    | `caddy`                        | `none` leaves the proxy to you.                                                         |
-| `openFirewall`                    | `false`                        | Opens TCP 80 and 443 and UDP 443 for Caddy.                                             |
+| `openFirewall`                    | `false`                        | Opens TCP 80 for Caddy, and with `https` TCP 443 and UDP 443.                           |
 | `rates.*`                         | as `config/worker.env.example` | `enable`, `providerUrl`, `referenceProvider`, `fallback`, `backfillDays`, `publishUtc`. |
 | `scan.provider`                   | `null`                         | `ollama` or `anthropic`. Off by default.                                                |
 | `scan.ollama.*`                   | local Ollama                   | `configureService`, `host`, `port`, `model`.                                            |
@@ -93,7 +96,8 @@ different nixpkgs means a different build and no cache hit.
 | `webRoot`, `caddySite`            | read only                      | The web files and the generated Caddy site, for your own proxy.                         |
 
 The module stops the build with a clear message on a wrong combination. Examples: an external database without
-`database.urlFile`, S3 without its key files, or the hosted scan without a key file.
+`database.urlFile`, S3 without its key files, the hosted scan without a key file, or a hop count that does not match
+`trustedProxies`.
 
 ## Secrets with sops-nix
 
@@ -147,6 +151,41 @@ A local Postgres that you already run with `services.postgresql` needs nothing e
 Set `storage.createLocally = false` and the `storage.s3` options. Make a user that may use only the bucket, as in "The
 attachment bucket and its user" of upstream's deploy/README.md. Garage (`services.garage`) and SeaweedFS work as local
 stores. MinIO is no longer in nixpkgs from 26.11 on, so this module does not set it up.
+
+## Behind another proxy
+
+An edge host, a load balancer or a CDN may hold the public name and its certificate. Caddy then stays on the Balance
+host as the file server: it serves the web app with its headers and sends `/v1` to the API, over plain HTTP, and the
+proxy in front does the rest.
+
+```nix
+{
+  services.balance = {
+    enable = true;
+    domain = "balance.example.org";
+    https = false;
+    trustedProxies = [ "10.0.0.1" ];
+    trustedProxyHops = 2;
+  };
+
+  networking.firewall.allowedTCPPorts = [ 80 ];
+}
+```
+
+- `https = false`: Caddy answers for the domain on port 80 and asks for no certificate. The browser still needs https,
+  so the proxy in front must serve it.
+- `trustedProxies`: the addresses the proxy connects from. Caddy keeps the `X-Forwarded-For` of these addresses and
+  adds the proxy's address to it. It still replaces the header of every other address. Without this, every user has
+  the proxy's address, and all share one rate limit.
+- `trustedProxyHops = 2`: Caddy and one proxy. The API takes the second address from the right, which is the client
+  the proxy saw. Add one for each further proxy, and list them all.
+
+The proxy in front must send the client's address in `X-Forwarded-For` and replace what the client sent. It must pass
+the `Host` header on, must not buffer `/v1/groups/*/stream` (the API sends `X-Accel-Buffering: no` for nginx), and
+must take a body of 21 MB for the receipt scan. It should add no headers of its own: Caddy sends them all.
+
+Open port 80 only to the proxy, in the firewall or on the network. A client that reaches Caddy directly gets plain
+HTTP, and all such clients share one rate limit.
 
 ## Your own reverse proxy
 
@@ -277,13 +316,14 @@ nix build .#balance-server .#balance-web
 nix build -L .#checks.x86_64-linux.balance-smoke-open
 ```
 
-| Check                                               | What it does                                                                                                                                                                                                                                                                                                                                                                              |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `balance-server`, `balance-web`                     | The packages build.                                                                                                                                                                                                                                                                                                                                                                       |
-| `balance-smoke-open`, `balance-smoke-operator`      | In the build sandbox: Postgres on a socket with peer login, the migrations, the API, Caddy with the generated site, the web page and its CSP, the reader files under `/ocr/` with their cache rule and headers and no `Cross-Origin-Embedder-Policy`, the 3 MB body limit, `balance-admin groups create`, a join through the API, and one worker tick. Once for each group creation mode. |
-| `balance-module-local`, `balance-module-external`   | Two host configurations. Evaluates each whole system, checks the unit files hold no secret, and checks the Caddy config with `caddy adapt`.                                                                                                                                                                                                                                              |
-| `balance-assertions`                                | Wrong combinations fail with the module's message.                                                                                                                                                                                                                                                                                                                                        |
-| `balance-vm-test` (not a check)                     | A NixOS VM: boots, migrates, answers through Caddy, `balance-admin`, a join, and the worker. Needs KVM.                                                                                                                                                                                                                                                                                   |
+| Check                                                                       | What it does                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `balance-server`, `balance-web`                                             | The packages build.                                                                                                                                                                                                                                                                                                                                                                       |
+| `balance-smoke-open`, `balance-smoke-operator`                              | In the build sandbox: Postgres on a socket with peer login, the migrations, the API, Caddy with the generated site, the web page and its CSP, the reader files under `/ocr/` with their cache rule and headers and no `Cross-Origin-Embedder-Policy`, the 3 MB body limit, `balance-admin groups create`, a join through the API, and one worker tick. Once for each group creation mode. |
+| `balance-forwarded-for`                                                     | In the build sandbox: Caddy with the generated site, and a stand-in for the API that answers with the `X-Forwarded-For` it got. Alone, Caddy replaces the header a client sent. Behind a proxy, it keeps the proxy's header and adds the proxy's address, and still replaces the header of anyone else.                                                                                   |
+| `balance-module-local`, `balance-module-external`, `balance-module-proxied` | Three host configurations: all on the host, external services, and Caddy behind a proxy. Evaluates each whole system, checks the unit files hold no secret, and checks the Caddy config with `caddy adapt` (behind a proxy: port 80 only, no certificate, the proxy trusted).                                                                                                             |
+| `balance-assertions`                                                        | Wrong combinations fail with the module's message.                                                                                                                                                                                                                                                                                                                                        |
+| `balance-vm-test` (not a check)                                             | A NixOS VM: boots, migrates, answers through Caddy, `balance-admin`, a join, and the worker. Needs KVM.                                                                                                                                                                                                                                                                                   |
 
 Each check is a CI job, like the packages. The VM test is not: without KVM it took 11 minutes and 34 seconds, and the
 API's start took more than a minute. On real hardware it takes seconds, but a very slow host may need a longer
@@ -299,6 +339,8 @@ These ran on one Linux machine with Nix and no KVM, on the commit `default.nix` 
 | The server runs: migrations, API, worker, `balance-admin`, against a real Postgres over a unix socket with peer login | Proven (smoke checks)                           |
 | The Caddy site from `config/Caddyfile` loads in Caddy and serves the CSP, cache rules, reader files, and body limit   | Proven (smoke checks)                           |
 | A NixOS system with the module builds, with local and with external services                                          | Proven                                          |
+| Behind a proxy, Caddy hands the API the client's address the proxy saw, and nobody else can set it                    | Proven (`balance-forwarded-for`)                |
+| Caddy behind a real proxy on another host: https at the proxy, the live stream through it                             | Not proven here. nix-config tests its edge.     |
 | The module's assertions                                                                                               | Proven                                          |
 | The units start in a booted NixOS with their sandbox: migrations, API, worker, Caddy, `balance-admin`, a join         | Proven once, on an earlier commit (VM test)     |
 | Node fails with `MemoryDenyWriteExecute`                                                                              | Proven with the kernel switch, not with systemd |

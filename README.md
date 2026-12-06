@@ -40,27 +40,26 @@ nix-config's `flake.nix`, the input it already has:
 inputs.nix-packages.url = "github:Altirix/nix-packages";
 ```
 
-Then in a host:
+Then in a host. nix-config runs it behind its edge host, which holds the name and the certificate, so Caddy on the
+Balance host is only the file server (nix-config's `modules/services/balance`):
 
 ```nix
-{ inputs, config, ... }:
+{ inputs, ... }:
 {
   imports = [ inputs.nix-packages.nixosModules.balance ];
 
   services.balance = {
     enable = true;
     domain = "balance.example.org";
-    openFirewall = true;
-    # Hosted receipt scan: the key is a file, from sops-nix (config.sops.secrets.<name>.path) or agenix
-    # (config.age.secrets.<name>.path).
-    scan = {
-      provider = "anthropic";
-      anthropic.apiKeyFile = config.sops.secrets.anthropic-api-key.path;
-    };
+    https = false;
+    # The address the edge connects from.
+    trustedProxies = [ "10.0.0.1" ];
+    trustedProxyHops = 2;
   };
 }
 ```
 
+On a host that faces the internet itself, `domain` and `openFirewall = true` are enough: Caddy gets the certificate.
 Postgres, the attachment folder and Caddy are on the host by default. Every secret option takes a file path, never a
 value. [balance/README.md](balance/README.md) has the options, an external Postgres or S3 store, backups and what was
 proven.

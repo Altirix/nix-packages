@@ -210,7 +210,11 @@ let
     configDir = "${cfg.package}/share/balance";
     upstream = apiAddress;
     webRoot = cfg.webPackage;
+    behindProxy = cfg.trustedProxies != [ ];
   };
+
+  # Caddy's address for the site. A bare name gets a certificate and https, http:// is plain HTTP on port 80.
+  siteAddress = if cfg.https then cfg.domain else "http://${cfg.domain}";
 in
 {
   options.services.balance = {
@@ -237,7 +241,8 @@ in
       type = types.str;
       example = "balance.example.org";
       description = ''
-        The public host name. Caddy serves it and gets its certificate. It also gives the default of `baseUrl`.
+        The public host name. Caddy serves it and, with `https`, gets its certificate. It also gives the default of
+        `baseUrl`.
       '';
     };
 
@@ -284,7 +289,32 @@ in
       default = 1;
       description = ''
         Proxies between the internet and the API (TRUSTED_PROXY_HOPS, see "The client IP and the proxy" in
-        deploy/README.md of Altirix/balance). 1 for Caddy alone. Add one for each CDN or proxy in front of it.
+        deploy/README.md of Altirix/balance). 1 for Caddy alone. Add one for each CDN or proxy in front of it, and
+        list those in `trustedProxies`.
+      '';
+    };
+
+    trustedProxies = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "10.0.0.1" ];
+      description = ''
+        Addresses or CIDR ranges of the proxies in front of Caddy: an edge host, a load balancer, a CDN. Caddy keeps
+        the X-Forwarded-For they send and adds their address to it, so the API still finds each client's address
+        (`trustedProxyHops`, 2 for one proxy in front). From every other address Caddy replaces the header, as it
+        does when this is empty. Only with `reverseProxy = "caddy"`. It becomes `trusted_proxies` in the `servers`
+        block of Caddy's global options, so it holds for every site of this Caddy.
+      '';
+    };
+
+    https = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Caddy gets a certificate for `domain` and serves https. False: Caddy serves `domain` over plain HTTP on port
+        80 and asks for no certificate, for a proxy in front that holds the certificate and the public name (list
+        it in `trustedProxies`). The app only works over https in the browser, so that proxy must serve it. Only
+        with `reverseProxy = "caddy"`.
       '';
     };
 
@@ -446,7 +476,9 @@ in
     openFirewall = mkOption {
       type = types.bool;
       default = false;
-      description = "Open TCP 80 and 443 and UDP 443 for Caddy. Only with `reverseProxy = \"caddy\"`.";
+      description = ''
+        Open Caddy's ports: TCP 80, and with `https` TCP 443 and UDP 443. Only with `reverseProxy = "caddy"`.
+      '';
     };
 
     webRoot = mkOption {
@@ -610,6 +642,14 @@ in
           assertion = cfg.reverseProxy != "caddy" || cfg.trustedProxyHops >= 1;
           message = "services.balance: with reverseProxy = \"caddy\", Caddy is one proxy hop, so trustedProxyHops must be at least 1.";
         }
+        {
+          assertion = cfg.reverseProxy != "caddy" || (cfg.trustedProxyHops >= 2) == (cfg.trustedProxies != [ ]);
+          message = "services.balance: with reverseProxy = \"caddy\", trustedProxyHops is 1 when clients connect to Caddy, and one more for each proxy in front of it, which trustedProxies must then list. Otherwise every user shares one rate limit, or the API believes an address a client wrote.";
+        }
+        {
+          assertion = cfg.reverseProxy == "caddy" || (cfg.https && cfg.trustedProxies == [ ]);
+          message = "services.balance: https and trustedProxies configure Caddy. With reverseProxy = \"none\", leave them as they are and set up your own proxy.";
+        }
       ];
 
       users.users.${cfg.user} = {
@@ -732,7 +772,12 @@ in
     (mkIf (cfg.reverseProxy == "caddy") {
       services.caddy = {
         enable = true;
-        virtualHosts.${cfg.domain} = {
+        globalConfig = mkIf (cfg.trustedProxies != [ ]) ''
+          servers {
+            trusted_proxies static ${lib.concatStringsSep " " cfg.trustedProxies}
+          }
+        '';
+        virtualHosts.${siteAddress} = {
           # config/Caddyfile discards the access log (no client IPs in files); the site body carries that block.
           logFormat = null;
           extraConfig = "import ${site}";
@@ -743,11 +788,8 @@ in
         wants = [ "balance-api.service" ];
       };
       networking.firewall = mkIf cfg.openFirewall {
-        allowedTCPPorts = [
-          80
-          443
-        ];
-        allowedUDPPorts = [ 443 ];
+        allowedTCPPorts = [ 80 ] ++ optional cfg.https 443;
+        allowedUDPPorts = optional cfg.https 443;
       };
     })
 
