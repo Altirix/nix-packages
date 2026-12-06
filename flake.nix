@@ -1,5 +1,5 @@
 {
-  description = "Packages for the homelab (Altirix/nix-config): KiCad master, REA and Ghidra, MCP servers";
+  description = "Packages for the homelab (Altirix/nix-config): KiCad master, REA and Ghidra, MCP servers, Balance";
 
   # Pinned on its own rather than following nix-config's: what CI builds and pushes to the cache is only what a host
   # asks for while both come from this repo's nixpkgs. flake.lock is updated weekly (.github/workflows).
@@ -13,9 +13,17 @@
     {
       packages.${system} = import ./packages.nix pkgs;
 
-      # Every package is a check, so CI builds each in its own job and caches it, with the lint check beside them.
-      checks.${system} = self.packages.${system} // {
+      # services.balance, defaulting to this flake's balance-server and balance-web (balance/README.md).
+      nixosModules.balance = import ./balance/module.nix { inherit self; };
+
+      # Every package is a check, so CI builds each in its own job and caches it, with the lint check and Balance's
+      # smoke and module checks beside them.
+      checks.${system} = self.packages.${system} // import ./balance/checks.nix { inherit self pkgs nixpkgs; } // {
         lint = import ./checks/lint.nix { inherit self pkgs; };
       };
+
+      # Balance's NixOS VM test: not a check, CI's runners would take it slowly without KVM. Here rather than under an
+      # output of its own, which `nix flake check` would warn about. nix build -L .#balance-vm-test
+      legacyPackages.${system}.balance-vm-test = import ./balance/vm.nix { inherit self pkgs; };
     };
 }
