@@ -26,4 +26,7 @@ rec {
 
   # The edge's MCP-aware proxy.
   agentgateway = callPackage ./web/agentgateway.nix { };
+
+  # Balance, the bill splitting server, and its web app: one source and one pnpm store for both (balance/default.nix).
+  inherit (callPackage ./balance { }) balance-server balance-web;
 }

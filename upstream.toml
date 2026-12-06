@@ -69,3 +69,10 @@ current = "src.rev"
 [fdfdb]
 github-branch = "iTXTech/fdfdb"
 current = "src.rev"
+
+# The pnpm deps hash moves with pnpm-lock.yaml, which nix-update doesn't know of (balance/default.nix says how to bump).
+# Upstream's default branch.
+[balance-server]
+github-branch = "Altirix/balance"
+branch = "claude/gracious-maxwell-j75nzc"
+current = "src.rev"
