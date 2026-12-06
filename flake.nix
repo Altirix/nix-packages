@@ -3,7 +3,7 @@
 
   # Pinned on its own rather than following nix-config's: what CI builds and pushes to the cache is only what a host
   # asks for while both come from this repo's nixpkgs. flake.lock is updated weekly (.github/workflows).
-  inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+  inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
 
   outputs = { self, nixpkgs }:
     let

@@ -49,6 +49,8 @@ All runs were in a cloud container without KVM, on the pinned commit.
 | Get the public key of the cache | Read it from a `checks` job log: `gh api repos/altirix/nix-packages/actions/jobs/<job id>/logs`. Find `extra-trusted-public-keys`. |
 | Use the cache | Add `--option extra-substituters https://cache.peacocks.me/ci --option extra-trusted-public-keys <key>`. Keep signature checks on. |
 | Run one check | `nix build -L .#checks.x86_64-linux.balance-forwarded-for` |
+| Let a fetch in the sandbox use the network | Add `--option extra-sandbox-paths /root/.ccr/ca-bundle.crt`. Without it, the pnpm fetch stops at `downloaded 0`: the proxy of the session signs TLS again. |
+| Get a source hash without the GitHub tarball | `git archive <rev> \| tar -x -C <dir>/source`, then `nix hash path <dir>/source` and `nix store add --name source <dir>/source`. |
 | Run the VM test without KVM | `nix build -L .#balance-vm-test --option system-features "nixos-test kvm benchmark big-parallel"`. It takes about 10 minutes. |
 | Try a change in nix-config before a push | In nix-config: `--override-input nix-packages path:<this checkout> --no-write-lock-file` |
 

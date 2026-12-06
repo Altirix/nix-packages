@@ -1,4 +1,4 @@
-{ lib, stdenv, nodejs_22, nodejs-slim_22, pnpm_10_latest, pnpmConfigHook, makeWrapper, src, version, pnpmDeps }:
+{ lib, stdenv, nodejs_22, nodejs-slim_22, pnpm_10, pnpmConfigHook, makeWrapper, src, version, pnpmDeps }:
 
 # The balance server: the HTTP API, the background worker, the migration job and the operator tool (balance-admin),
 # from the pnpm workspace of Altirix/balance (apps/api, apps/worker, packages/*). Source and bump: default.nix.
@@ -11,7 +11,7 @@ stdenv.mkDerivation {
   pname = "balance-server";
   inherit version src pnpmDeps;
 
-  nativeBuildInputs = [ nodejs_22 pnpm_10_latest pnpmConfigHook makeWrapper ];
+  nativeBuildInputs = [ nodejs_22 pnpm_10 pnpmConfigHook makeWrapper ];
 
   # The runtime. In buildInputs, so the shebangs of scripts in node_modules point to it rather than to the full nodejs
   # of the build.

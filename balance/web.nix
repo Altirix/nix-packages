@@ -1,4 +1,4 @@
-{ lib, stdenvNoCC, nodejs_22, pnpm_10_latest, pnpmConfigHook, src, version, pnpmDeps }:
+{ lib, stdenvNoCC, nodejs_22, pnpm_10, pnpmConfigHook, src, version, pnpmDeps }:
 
 # The balance web app (apps/web): the static files of the PWA, built with `vite build`, ready for a file server. The
 # files of the on-device receipt reader come from packages in the lockfile (apps/web/ocr-assets.ts checks their
@@ -7,7 +7,7 @@ stdenvNoCC.mkDerivation {
   pname = "balance-web";
   inherit version src pnpmDeps;
 
-  nativeBuildInputs = [ nodejs_22 pnpm_10_latest pnpmConfigHook ];
+  nativeBuildInputs = [ nodejs_22 pnpm_10 pnpmConfigHook ];
 
   pnpmWorkspaces = [ "@balance/web..." ];
 

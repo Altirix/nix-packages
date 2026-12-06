@@ -1,4 +1,4 @@
-{ fetchPnpmDeps, pnpm_10_latest, src, version, hash }:
+{ fetchPnpmDeps, pnpm_10, src, version, hash }:
 
 # The pnpm store for the balance server and web app: a fixed-output fetch of every package that pnpm-lock.yaml lists
 # for @balance/api, @balance/worker and @balance/web and their workspace dependencies. Nothing of tools/ or tests/ is
@@ -7,7 +7,7 @@
 fetchPnpmDeps {
   pname = "balance";
   inherit src version hash;
-  pnpm = pnpm_10_latest;
+  pnpm = pnpm_10;
   pnpmWorkspaces = [ "@balance/api..." "@balance/worker..." "@balance/web..." ];
   fetcherVersion = 5;
 }
