@@ -119,12 +119,14 @@ python.pkgs.buildPythonApplication (finalAttrs: {
 
   # Minor versions ahead of nixpkgs, their APIs are what it uses.
   pythonRelaxDeps = [
-    # It pins below 0.9, the git build its headless patch needs is 0.9.0.dev0.
+    # It pins below 0.10, the git build its headless patch needs is 0.10.0.dev0.
     "kicad-python"
     "opentelemetry-exporter-otlp"
     "opentelemetry-sdk"
     "pydantic-settings"
     "pyjwt"
+    # It asks for 0.5, nixpkgs has 0.3: svg_to_bytes, all it calls (the PNG renders), takes the same arguments.
+    "resvg-py"
     "urllib3"
   ];
 
@@ -132,6 +134,7 @@ python.pkgs.buildPythonApplication (finalAttrs: {
     anyio
     authlib
     cryptography
+    defusedxml
     idna
     kicad-python
     kicad-sch-api
@@ -139,10 +142,12 @@ python.pkgs.buildPythonApplication (finalAttrs: {
     opentelemetry-exporter-otlp
     opentelemetry-sdk
     packaging
+    pillow
     pydantic
     pydantic-settings
     pyjwt
     python-dotenv
+    resvg-py
     rich
     sexpdata
     starlette
@@ -150,9 +155,6 @@ python.pkgs.buildPythonApplication (finalAttrs: {
     typer
     urllib3
     websockets
-    # sch_render_png and the visual diffs: SVG to PNG (upstream lists them as dev-only, they're runtime).
-    cairosvg
-    pillow
   ] ++ mcp.optional-dependencies.cli or [ ];
 
   # Headless KiCad (kicad-cli api-server, nix-config's modules/services/mcp/servers/kicad.nix): its development version
@@ -160,9 +162,8 @@ python.pkgs.buildPythonApplication (finalAttrs: {
   # one before saved and closed.
   patches = [
     ./kicad-mcp-pro-headless.patch
-    # What agents ran into on real boards: listings cut ids to 8 characters though deletes need all of them,
-    # pcb_delete_items couldn't clear every track (all_of), and run_drc returned KiCad's whole report and every
-    # finding (a summary unless detail=true).
+    # What agents ran into on real boards: pcb_delete_items couldn't clear every track (all_of), and run_drc
+    # returned KiCad's whole report and every finding (a summary unless detail=true).
     ./kicad-mcp-pro-tool-fixes.patch
     # Git with the project's remote, which it had none of: vcs_fetch, vcs_branch, vcs_pull (a merge, undone on a
     # conflict) and vcs_push (never forced). Remote branches are always named, .git/config may be read-only.

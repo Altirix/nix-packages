@@ -11,7 +11,7 @@
      {
 --- a/src/kicad_mcp/prompts/workflows.py
 +++ b/src/kicad_mcp/prompts/workflows.py
-@@ -44,9 +44,9 @@ Board: {board_size_mm} mm, {layer_count} copper layer(s), target fab {target_fab
+@@ -58,9 +58,9 @@ Board: {board_size_mm} mm, {layer_count} copper layer(s), target fab {target_fab
     - `pcb_visual_qa()` then `pcb_fix_readability()` to clear overlapping
       reference designators and flag any off-board parts
  4. Routing:
@@ -24,7 +24,7 @@
     - `pcb_refill_zones()`
  5. Validation and release:
     - `project_full_validation_loop(max_iterations=5)`
-@@ -99,11 +99,10 @@ Move a design from schematic capture to PCB layout.
+@@ -116,11 +116,10 @@ Move a design from schematic capture to PCB layout.
  5. Export the netlist.
  6. Inspect footprints and assign missing ones.
  7. Move footprints, then run `pcb_visual_qa()` and `pcb_fix_readability()` to clear
@@ -40,7 +40,7 @@
     d. `pcb_refill_zones()`
     e. `run_drc()`
  8. Compare PCB versus schematic footprints.
-@@ -128,16 +127,16 @@ Move a design from schematic capture to PCB layout.
+@@ -145,16 +144,16 @@ Move a design from schematic capture to PCB layout.
  
      @mcp.prompt()
      def post_placement_routing() -> list[TextContent]:
@@ -63,7 +63,7 @@
  5. Refill copper with `pcb_refill_zones()`.
  6. Run `run_drc()` and inspect `kicad://project/fix_queue`.
  7. Repeat only the failing step; do not restart schematic capture unless the transfer gate fails.
-@@ -305,7 +304,7 @@ Run a high-speed review loop for critical nets.
+@@ -324,7 +323,7 @@ Run a high-speed review loop for critical nets.
  4. Run `si_check_via_stub()` and look for critical-frequency resonance warnings.
  5. Run `emc_check_return_path_continuity(reference_plane_layer="auto")`.
  6. Re-route or add stitching vias where the return path is weak.
@@ -74,7 +74,7 @@
          return [TextContent(type="text", text=text)]
 --- a/src/kicad_mcp/tools/router.py
 +++ b/src/kicad_mcp/tools/router.py
-@@ -524,15 +524,17 @@ TOOL_CATEGORIES: dict[str, ToolCategory] = {
+@@ -526,7 +526,8 @@ TOOL_CATEGORIES: dict[str, ToolCategory] = {
      },
      "routing": {
          "description": (
@@ -84,7 +84,10 @@
          ),
          "tools": [
              "route_single_track",
-             "route_from_pad_to_pad",
+@@ -539,10 +540,11 @@ TOOL_CATEGORIES: dict[str, ToolCategory] = {
+             "route_apply_coupled_differential_pair_candidate",
+             "route_plan_one_through_via",
+             "route_apply_one_through_via_candidate",
 -            "route_export_dsn",
 -            "route_import_ses",
 -            "route_apply_ses",
@@ -99,9 +102,9 @@
              "route_tune_length",
 --- a/src/kicad_mcp/tools/routing.py
 +++ b/src/kicad_mcp/tools/routing.py
-@@ -56,17 +56,10 @@ def register(mcp: FastMCP) -> None:
+@@ -64,17 +64,10 @@ def register(mcp: FastMCP) -> None:
  
-     routing_manual_tracks.register(mcp)
+     routing_one_via.register(mcp)
  
 -    from . import routing_specctra_staging
 +    # KiCadRoutingTools in place of FreeRouting (its DSN export, SES import and autorouter).
@@ -120,6 +123,7 @@
  
      from . import routing_net_class_rules
  
+index 0000000..98423b9
 --- /dev/null
 +++ b/src/kicad_mcp/tools/routing_krt.py
 @@ -0,0 +1,348 @@
