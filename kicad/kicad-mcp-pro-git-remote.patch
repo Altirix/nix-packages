@@ -1,6 +1,30 @@
+--- a/src/kicad_mcp/capabilities.py
++++ b/src/kicad_mcp/capabilities.py
+@@ -434,7 +434,7 @@ def _tier_for_tool(name: str, category: str) -> AccessTier:
+         return AccessTier.READ
+     if category in {"export", "release_export"} or "_export" in name or name.startswith("export_"):
+         return AccessTier.EXPORT
+-    if category == "version_control" and name in {"vcs_commit_checkpoint", "vcs_tag_release"}:
++    if category == "version_control" and name in {"vcs_commit_checkpoint", "vcs_tag_release", "vcs_push"}:
+         return AccessTier.PUBLISH
+     if category == "manufacturing" and (
+         name.startswith(("mfg_import_", "jobset_export", "fp_export", "sym_export"))
+--- a/src/kicad_mcp/tools/router.py
++++ b/src/kicad_mcp/tools/router.py
+@@ -632,6 +632,10 @@ TOOL_CATEGORIES: dict[str, ToolCategory] = {
+             "vcs_restore_checkpoint",
+             "vcs_diff_with_checkpoint",
+             "vcs_tag_release",
++            "vcs_fetch",
++            "vcs_branch",
++            "vcs_pull",
++            "vcs_push",
+         ],
+     },
+ }
 --- a/src/kicad_mcp/tools/version_control.py
 +++ b/src/kicad_mcp/tools/version_control.py
-@@ -66,6 +66,7 @@
+@@ -72,6 +72,7 @@ def _run_git(
      repo_dir: Path,
      *args: str,
      check: bool = True,
@@ -8,7 +32,7 @@
  ) -> subprocess.CompletedProcess[str]:
      result = subprocess.run(
          [_git_executable(), *args],
-@@ -74,7 +75,7 @@
+@@ -80,7 +81,7 @@ def _run_git(
          text=True,
          errors="replace",
          env=_git_subprocess_env(),
@@ -17,7 +41,7 @@
          check=False,
      )
      if check and result.returncode != 0:
-@@ -430,6 +431,140 @@
+@@ -457,6 +458,140 @@ def vcs_tag_release(tag: str, message: str, dry_run: bool = True, confirm: bool
      )
  
  
@@ -158,7 +182,7 @@
  def register(mcp: FastMCP) -> None:
      """Register version-control tools."""
      mcp.tool()(vcs_init_git)
-@@ -438,3 +573,7 @@
+@@ -465,3 +600,7 @@ def register(mcp: FastMCP) -> None:
      mcp.tool()(vcs_restore_checkpoint)
      mcp.tool()(vcs_diff_with_checkpoint)
      mcp.tool()(vcs_tag_release)
@@ -166,27 +190,3 @@
 +    mcp.tool()(vcs_branch)
 +    mcp.tool()(vcs_pull)
 +    mcp.tool()(vcs_push)
---- a/src/kicad_mcp/tools/router.py
-+++ b/src/kicad_mcp/tools/router.py
-@@ -621,6 +621,10 @@
-             "vcs_restore_checkpoint",
-             "vcs_diff_with_checkpoint",
-             "vcs_tag_release",
-+            "vcs_fetch",
-+            "vcs_branch",
-+            "vcs_pull",
-+            "vcs_push",
-         ],
-     },
- }
---- a/src/kicad_mcp/capabilities.py
-+++ b/src/kicad_mcp/capabilities.py
-@@ -419,7 +419,7 @@
-         return AccessTier.READ
-     if category in {"export", "release_export"} or "_export" in name or name.startswith("export_"):
-         return AccessTier.EXPORT
--    if category == "version_control" and name in {"vcs_commit_checkpoint", "vcs_tag_release"}:
-+    if category == "version_control" and name in {"vcs_commit_checkpoint", "vcs_tag_release", "vcs_push"}:
-         return AccessTier.PUBLISH
-     if category == "manufacturing" and (
-         name.startswith(("mfg_import_", "jobset_export", "fp_export", "sym_export"))

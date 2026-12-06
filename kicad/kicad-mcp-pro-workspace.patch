@@ -1,6 +1,6 @@
 --- a/src/kicad_mcp/capabilities.py
 +++ b/src/kicad_mcp/capabilities.py
-@@ -369,6 +369,17 @@ def _is_read_tool(name: str, category: str) -> bool:
+@@ -384,6 +384,17 @@ def _is_read_tool(name: str, category: str) -> bool:
          "project_quality_gate_report",
          "sch_cosmetic_score",
          "sch_visual_qa",
@@ -20,7 +20,7 @@
      return name.startswith(
 --- a/src/kicad_mcp/server.py
 +++ b/src/kicad_mcp/server.py
-@@ -103,7 +103,7 @@ from .operating_modes import (
+@@ -106,7 +106,7 @@ from .operating_modes import (
  from .project.http_binding import PROJECT_SELECTION_TOOLS, HttpProjectBinding
  from .tools import footprint as _footprint
  from .tools import jobset as _jobset
@@ -29,16 +29,16 @@
  from .tools import symbol as _symbol
  from .tools import upgrade as _upgrade
  from .tools.fixers import validate_callable_imports
-@@ -1434,6 +1434,8 @@ class KiCadFastMCP(FastMCP):
-                 )
+@@ -1483,6 +1483,8 @@ class KiCadFastMCP(FastMCP):
                  raise
              finally:
-+                # A step of the project's files after every call that may have changed them (tools/steps.py).
-+                await anyio.to_thread.run_sync(steps.record, name, arguments)
-                 finish_tool_execution()
+                 if reserved:
++                    # A step of the project's files after every call that may have changed them (tools/steps.py).
++                    await anyio.to_thread.run_sync(steps.record, name, arguments)
+                     finish_tool_execution()
                  elapsed_ms = (time.perf_counter() - started) * 1000.0
                  _record_tool_metric(name, status, elapsed_ms)
-@@ -2171,6 +2173,7 @@ def _register_conditional_tools(server: KiCadFastMCP, enabled: set[str]) -> None
+@@ -2219,6 +2221,7 @@ def _register_conditional_tools(server: KiCadFastMCP, enabled: set[str]) -> None
          version_control,
          visual_baseline,
          visual_qa,
@@ -46,7 +46,7 @@
      )
  
      if "pcb_read" in enabled or "pcb_write" in enabled:
-@@ -2199,7 +2202,9 @@ def _register_conditional_tools(server: KiCadFastMCP, enabled: set[str]) -> None
+@@ -2247,7 +2250,9 @@ def _register_conditional_tools(server: KiCadFastMCP, enabled: set[str]) -> None
          ("signal_integrity", signal_integrity),
          ("simulation", simulation),
          ("version_control", version_control),
@@ -56,6 +56,7 @@
      )
      for category, module in simple_tool_map:
          if category in enabled:
+index 0000000..8602b96
 --- /dev/null
 +++ b/src/kicad_mcp/tools/board_render.py
 @@ -0,0 +1,260 @@
@@ -319,6 +320,7 @@
 +            raise RuntimeError(f"kicad-cli couldn't render {board.name} in 3D: {stderr.strip()[:500]}")
 +        return _result([(f"{board.name} in 3D, from {side}", out)],
 +                       {"board": board.name, "side": side, "rotate": rotate, "step": step})
+index 0000000..2ce5339
 --- /dev/null
 +++ b/src/kicad_mcp/tools/jobs.py
 @@ -0,0 +1,210 @@
@@ -534,7 +536,7 @@
 +    _write_record(job)
 --- a/src/kicad_mcp/tools/router.py
 +++ b/src/kicad_mcp/tools/router.py
-@@ -627,6 +627,30 @@ TOOL_CATEGORIES: dict[str, ToolCategory] = {
+@@ -638,6 +638,30 @@ TOOL_CATEGORIES: dict[str, ToolCategory] = {
              "vcs_branch",
              "vcs_pull",
              "vcs_push",
@@ -565,7 +567,7 @@
          ],
      },
  }
-@@ -661,6 +685,14 @@ _REVIEW_TOOLS: tuple[str, ...] = (
+@@ -673,6 +697,14 @@ _REVIEW_TOOLS: tuple[str, ...] = (
      "lib_verify_component_contract",
      "sch_visual_qa",
      "lib_get_bom_with_pricing",
@@ -580,7 +582,7 @@
  )
  
  _BUILD_TOOLS: tuple[str, ...] = (
-@@ -774,6 +806,8 @@ PROFILE_CATEGORIES: dict[str, tuple[str, ...]] = {
+@@ -786,6 +818,8 @@ PROFILE_CATEGORIES: dict[str, tuple[str, ...]] = {
          "routing",
          "validation",
          "version_control",
@@ -589,7 +591,7 @@
      ),
      "critic": (
          "project",
-@@ -819,7 +853,7 @@ PROFILE_CATEGORIES: dict[str, tuple[str, ...]] = {
+@@ -831,7 +865,7 @@ PROFILE_CATEGORIES: dict[str, tuple[str, ...]] = {
      "analysis": ("project", "pcb_read", "signal_integrity", "power_integrity", "emc", "validation"),
      "agent_full": tuple(TOOL_CATEGORIES.keys()),
      # Backward-compatible aliases kept for existing clients.
@@ -822,6 +824,7 @@
              return "A KRT job is running: wait for it, or route_krt_cancel."
          work = _work_dir().resolve()
          source = (work / file).resolve()
+index 0000000..4fa178d
 --- /dev/null
 +++ b/src/kicad_mcp/tools/steps.py
 @@ -0,0 +1,184 @@
@@ -1009,6 +1012,7 @@
 +        except Exception as exc:  # noqa: BLE001 - the files are back; KiCad opens them when it's next asked
 +            reload = f"KiCad couldn't be asked to reload the board ({str(exc)[:200]})."
 +        return f"Restored {', '.join(paths) if paths else 'every file'} as at {step}. {reload}"
+index 0000000..7a41dce
 --- /dev/null
 +++ b/src/kicad_mcp/tools/workspace.py
 @@ -0,0 +1,419 @@
