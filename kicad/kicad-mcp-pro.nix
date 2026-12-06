@@ -162,6 +162,9 @@ python.pkgs.buildPythonApplication (finalAttrs: {
   # one before saved and closed.
   patches = [
     ./kicad-mcp-pro-headless.patch
+    # nixpkgs' protobuf (7) is ahead of the one upstream tests with and no longer has FieldDescriptor.label, which
+    # turning a footprint asked for (pcb_place_component with rotation_deg).
+    ./kicad-mcp-pro-protobuf.patch
     # What agents ran into on real boards: pcb_delete_items couldn't clear every track (all_of), and run_drc
     # returned KiCad's whole report and every finding (a summary unless detail=true).
     ./kicad-mcp-pro-tool-fixes.patch

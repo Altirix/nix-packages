@@ -1,0 +1,19 @@
+--- a/src/kicad_mcp/pcb/footprint_transform.py
++++ b/src/kicad_mcp/pcb/footprint_transform.py
+@@ -6,7 +6,6 @@ import math
+ from collections.abc import Iterator
+ from typing import Any, Literal, cast
+ 
+-from google.protobuf.descriptor import FieldDescriptor  # type: ignore[import-untyped]
+ from google.protobuf.message import Message  # type: ignore[import-untyped]
+ from kipy.board_types import (
+     BoardPolygon,
+@@ -64,7 +63,7 @@ def _geometry_vectors(message: Message) -> Iterator[VectorProto]:
+     for descriptor, value in message.ListFields():
+         if descriptor.message_type is None:
+             continue
+-        if descriptor.label == FieldDescriptor.LABEL_REPEATED:
++        if descriptor.is_repeated:
+             for child in value:
+                 yield from _geometry_vectors(child)
+         else:
