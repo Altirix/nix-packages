@@ -18,12 +18,12 @@ let
       fetchFromGitHub {
         owner = "Altirix";
         repo = "balance";
-        rev = "0ca8f458bc351ef52f0e69bbd2e0524f041c323c";
-        hash = "sha256-Jjq49pUbbWXTB2fBrAqgrpriaxGvPxlARsNf6vDE+og=";
+        rev = "bc8f7a7fbae6b7fe8c31660610f03625d7a3c268";
+        hash = "sha256-1mh6gam+3VBdZBmgi0DjPuei80Q6tBSWqoL1im362V0=";
       };
   pnpmDeps = callPackage ./pnpm-deps.nix {
     inherit src version;
-    hash = "sha256-w2XYRneIQPu590CCjOQtl0Kq1RmQGxv89QT3WLpAobg=";
+    hash = "sha256-sYTW0XgR1YF0htwPnzPaS15PAEzSb6va0US6mUcxfnk=";
   };
 in
 {
