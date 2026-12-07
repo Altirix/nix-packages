@@ -86,8 +86,8 @@ grep -qi '^permissions-policy: .*camera=(self)' "$work/index.headers"
 grep -qi '^cache-control: no-cache' "$work/index.headers"
 # Cross-origin isolation was tried and removed: no page may send COEP.
 if grep -qi '^cross-origin-embedder-policy:' "$work/index.headers"; then exit 1; fi
-# The on-device reader files under /ocr/ are versioned, so they are cached for a year and carry the same headers.
-for f in det.onnx rec-en.onnx ort-wasm-simd-threaded.wasm ort.wasm.bundle.min.mjs eng.traineddata.gz; do
+# The on-device reader files (PaddleOCR) under /ocr/ are versioned, so they are cached for a year and carry the same headers.
+for f in det.onnx rec-en.onnx ort-wasm-simd-threaded.wasm ort.wasm.bundle.min.mjs; do
   rel=$(cd "$web" && find ocr -name "$f" -print -quit)
   [ -n "$rel" ] || { echo "missing /ocr/ file $f" >&2; exit 1; }
   curl -fsS -D "$work/ocr.headers" -o "$work/ocr.body" "http://localhost:18080/$rel"

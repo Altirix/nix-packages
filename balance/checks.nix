@@ -29,7 +29,13 @@ let
       domain = "balance.example.org";
       groupCreation = "operator";
       openFirewall = true;
-      scan.provider = "ollama";
+      scan = {
+        provider = "anthropic";
+        anthropic = {
+          apiKeyFile = "/run/secrets/anthropic-api-key";
+          model = "claude-haiku-5-5";
+        };
+      };
     };
     # An existing Postgres and S3 store, another proxy in front.
     external.services.balance = {
@@ -139,6 +145,10 @@ in
     jq -e '.apps.http.servers | to_entries | any(.value.listen | index(":443"))' adapted.json > /dev/null
     grep -q 'X-Forwarded-For' adapted.json
     if grep -q 'trusted_proxies' adapted.json; then exit 1; fi
+    # The server reader: its id and model in the API's environment, its key as a credential, not in the unit.
+    grep -q '^Environment="SCAN_PROVIDER=anthropic"' "$api/balance-api.service"
+    grep -q '^Environment="SCAN_ANTHROPIC_MODEL=claude-haiku-5-5"' "$api/balance-api.service"
+    grep -q '^LoadCredential=anthropic-api-key:/run/secrets/anthropic-api-key' "$api/balance-api.service"
   '';
   balance-module-external = moduleCheck "external" configs.external "";
   balance-module-proxied = moduleCheck "proxied" configs.proxied ''

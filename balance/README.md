@@ -100,7 +100,7 @@ fetches the binaries of the build platform.
 | `trustedProxies`                  | `[ ]`                          | Addresses of the proxies in front of Caddy. See "Behind another proxy".                 |
 | `https`                           | `true`                         | `false`: Caddy serves plain HTTP on port 80, for a proxy in front that holds the name.  |
 | `groupCreation`                   | `open`                         | `operator`: only `balance-admin groups create` makes groups.                            |
-| `limitsFile`                      | the package's `limits.json`    | Rate limits, quotas, caps, retention.                                                   |
+| `limitsFile`                      | the package's `limits.json`    | Rate limits, quotas, caps, retention. See "A limits file of your own".                  |
 | `logLevel`                        | `info`                         | Log level of the API and the worker.                                                    |
 | `database.createLocally`          | `true`                         | Local Postgres with peer login.                                                         |
 | `database.urlFile`                | none                           | File with a full `DATABASE_URL`, for an existing Postgres.                              |
@@ -110,8 +110,7 @@ fetches the binaries of the build platform.
 | `reverseProxy`                    | `caddy`                        | `none` leaves the proxy to you.                                                         |
 | `openFirewall`                    | `false`                        | Opens TCP 80 for Caddy, and with `https` TCP 443 and UDP 443.                           |
 | `rates.*`                         | as `config/worker.env.example` | `enable`, `providerUrl`, `referenceProvider`, `fallback`, `backfillDays`, `publishUtc`. |
-| `scan.provider`                   | `null`                         | `ollama` or `anthropic`. Off by default.                                                |
-| `scan.ollama.*`                   | local Ollama                   | `configureService`, `host`, `port`, `model`.                                            |
+| `scan.provider`                   | `null`                         | `anthropic`, the server reader on the Claude API. Off by default. See "Receipt scan".   |
 | `scan.anthropic.*`                | none                           | `apiKeyFile`, `model`.                                                                  |
 | `api.settings`, `worker.settings` | `{}`                           | More environment keys from upstream's example env files. Never secrets.                 |
 | `environmentFile`                 | none                           | An extra env file, for settings that must stay out of the store.                        |
@@ -226,7 +225,7 @@ Set `reverseProxy = "none"`. Then your proxy must do what upstream's `config/Cad
   `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, HSTS, and `Cross-Origin-Opener-Policy:
   same-origin`.
 - Cache `/assets/*` and `/ocr/*` for a year (immutable). `/ocr/` holds the on-device receipt reader: the PaddleOCR
-  models, the ONNX Runtime files, and the Tesseract files, about 32 MB in versioned folders. Send `no-cache` for `/`,
+  models and the ONNX Runtime files, about 21 MB in versioned folders. Send `no-cache` for `/`,
   `/index.html`, `/sw.js`, and `/manifest.webmanifest`. Send `no-store` for `/g` and `/g/*`.
 - Send no `Cross-Origin-Embedder-Policy`. The app does not use it.
 - Keep no access log with client addresses, or decide that on purpose.
@@ -234,40 +233,32 @@ Set `reverseProxy = "none"`. Then your proxy must do what upstream's `config/Cad
 Set `trustedProxyHops` to the number of proxies in front of the API. Another Caddy can `import` the file in
 `services.balance.caddySite` inside its own site block.
 
-## Receipt scan on an NVIDIA card (T4)
+## Receipt scan
 
-The module turns on `services.ollama` on the same host and pulls the model. The card needs the NVIDIA driver and a
-CUDA build of Ollama. The old option `services.ollama.acceleration` is gone in this nixpkgs: choose the package
-instead.
+The app has two receipt readers.
 
-```nix
-{ config, pkgs, ... }:
-{
-  nixpkgs.config.allowUnfree = true;
+- The on-device reader (PaddleOCR) runs in the phone's browser. It needs nothing from the server. Its files are in
+  `/ocr/` of the web root, and the module's Caddy site serves them. It is always on.
+- The Claude reader runs on the server and calls the hosted Claude API of Anthropic. It is optional and off by
+  default. The photos leave your host, so read docs/06-privacy.md of Altirix/balance first. The API then needs
+  outbound HTTPS to `api.anthropic.com`.
 
-  hardware.graphics.enable = true;
-  services.xserver.videoDrivers = [ "nvidia" ];
-  hardware.nvidia = {
-    open = true; # the T4 is a Turing card, which the open kernel module supports
-    package = config.boot.kernelPackages.nvidiaPackages.stable;
-    nvidiaPersistenced = true;
-  };
+To turn on the Claude reader, set `scan.provider = "anthropic"` and `scan.anthropic.apiKeyFile`. Keep the key in a
+secret file through sops-nix or agenix, as in "Secrets with agenix" above. `scan.anthropic.model` picks the model,
+and null keeps the API's default. Other keys of the reader, such as `SCAN_ANTHROPIC_MAX_TOKENS` or
+`SCAN_TIMEOUT_SECONDS`, go in `api.settings` (see upstream's `config/api.env.example`).
 
-  services.ollama.package = pkgs.ollama-cuda;
+Upstream adds a new server reader as a code change ("Adding a receipt reader" in upstream's
+docs/developer-guide.md). To run such a reader of your own, build the server from your patched source and set it as
+`package`. Leave `scan.provider` null, and set `SCAN_PROVIDER` and the reader's other keys in `api.settings`. They
+win over the values the module sets. Put its secrets in `environmentFile`, never in `api.settings`.
 
-  services.balance.scan = {
-    provider = "ollama";
-    ollama.model = "qwen2.5vl:7b";
-  };
-}
-```
+## A limits file of your own
 
-The CUDA build of Ollama is not in the public NixOS cache, so the host compiles it once. The T4 has 16 GB of memory, so
-a 7B or 12B vision model fits. Run the evaluation in upstream's deploy/README.md before you trust a model. Ollama
-listens on `127.0.0.1` only. It has no login, so keep it there.
-
-With `scan.ollama.configureService = false`, the module uses an Ollama at `scan.ollama.host` and `port` that you run
-elsewhere.
+To change a limit, copy `share/balance/limits.json` of the package, edit the copy, and set `limitsFile` to it. The
+API checks the file strictly and stops at start on a key it does not know. A copy made before 2026-12-07 may still
+hold `gpuSecondsPerIp` of the removed local reader in its `scan` section: remove that key. Compare
+your copy with the package's file after each upgrade.
 
 ## Run balance-admin
 

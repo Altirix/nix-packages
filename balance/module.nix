@@ -87,18 +87,17 @@ let
   // optionalAttrs cfg.database.createLocally { DATABASE_URL = databaseUrl; }
   // storageEnv;
 
-  scanEnv =
-    if cfg.scan.provider == "ollama" then
-      {
-        SCAN_PROVIDER = "ollama";
-        SCAN_RUNTIME_URL = "http://${cfg.scan.ollama.host}:${toString cfg.scan.ollama.port}/v1";
-        SCAN_MODEL = cfg.scan.ollama.model;
-      }
-    else if cfg.scan.provider == "anthropic" then
-      { SCAN_PROVIDER = "anthropic"; }
-      // optionalAttrs (cfg.scan.anthropic.model != null) { SCAN_ANTHROPIC_MODEL = cfg.scan.anthropic.model; }
-    else
-      { };
+  # The environment of each server reader the module knows, by its SCAN_PROVIDER id. A new reader adds an entry here
+  # and its id to the enum of `scan.provider`.
+  scanProviderEnv = {
+    anthropic = optionalAttrs (cfg.scan.anthropic.model != null) {
+      SCAN_ANTHROPIC_MODEL = cfg.scan.anthropic.model;
+    };
+  };
+
+  scanEnv = optionalAttrs (cfg.scan.provider != null) (
+    { SCAN_PROVIDER = cfg.scan.provider; } // scanProviderEnv.${cfg.scan.provider}
+  );
 
   apiEnv =
     commonEnv
@@ -127,8 +126,8 @@ let
     }
     // cfg.worker.settings;
 
-  # The admin tool reads what the API reads.
-  adminEnv = apiEnv;
+  # The admin tool reads what the API reads, and the site address for the join links it prints.
+  adminEnv = apiEnv // { PUBLIC_BASE_URL = cfg.baseUrl; };
 
   # A strict sandbox for the Node processes. MemoryDenyWriteExecute stays off: V8 compiles JavaScript to machine code
   # at run time, and Node stops at start with it on (tested with the kernel's PR_SET_MDWE, which systemd uses).
@@ -567,46 +566,14 @@ in
 
     scan = {
       provider = mkOption {
-        type = types.nullOr (
-          types.enum [
-            "ollama"
-            "anthropic"
-          ]
-        );
+        type = types.nullOr (types.enum [ "anthropic" ]);
         default = null;
         description = ''
-          The receipt scan on the server. null: off (the app's on-device reader still works). `ollama`: a vision
-          model on your own GPU through services.ollama. `anthropic`: the hosted Claude API; the photos leave the host
-          (read docs/06-privacy.md of Altirix/balance first).
+          The receipt reader on the server. null: off; the app's on-device reader still works and needs nothing from
+          the server. `anthropic`: the hosted Claude API; the photos leave the host (read docs/06-privacy.md of
+          Altirix/balance first). A reader added to the app downstream leaves this null and sets SCAN_PROVIDER and
+          its own keys in `api.settings` (secrets in `environmentFile`).
         '';
-      };
-      ollama = {
-        configureService = mkOption {
-          type = types.bool;
-          default = true;
-          description = ''
-            Turn on services.ollama on this host, listening on `scan.ollama.host` and `port`, and pull the model.
-            False: use an Ollama that runs elsewhere. For an NVIDIA card set `services.ollama.package =
-            pkgs.ollama-cuda` yourself.
-          '';
-        };
-        host = mkOption {
-          type = types.str;
-          default = "127.0.0.1";
-          description = "Address of the Ollama server.";
-        };
-        port = mkOption {
-          type = types.port;
-          default = 11434;
-          description = "Port of the Ollama server.";
-        };
-        model = mkOption {
-          type = types.str;
-          default = "qwen2.5vl:7b";
-          description = ''
-            The vision model. A starting point: run the evaluation of deploy/README.md of Altirix/balance to choose.
-          '';
-        };
       };
       anthropic = {
         apiKeyFile = mkOption {
@@ -816,24 +783,6 @@ in
       networking.firewall = mkIf cfg.openFirewall {
         allowedTCPPorts = [ 80 ] ++ optional cfg.https 443;
         allowedUDPPorts = optional cfg.https 443;
-      };
-    })
-
-    (mkIf (cfg.scan.provider == "ollama" && cfg.scan.ollama.configureService) {
-      services.ollama = {
-        enable = true;
-        inherit (cfg.scan.ollama) host port;
-        loadModels = [ cfg.scan.ollama.model ];
-        environmentVariables = {
-          # One scan at a time on the GPU: the API queue is in front of it.
-          OLLAMA_NUM_PARALLEL = "1";
-          OLLAMA_MAX_LOADED_MODELS = "1";
-          OLLAMA_KEEP_ALIVE = "10m";
-        };
-      };
-      systemd.services.balance-api = {
-        after = [ "ollama.service" ];
-        wants = [ "ollama.service" ];
       };
     })
   ]);
