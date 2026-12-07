@@ -18,8 +18,8 @@ let
       fetchFromGitHub {
         owner = "Altirix";
         repo = "balance";
-        rev = "bc8f7a7fbae6b7fe8c31660610f03625d7a3c268";
-        hash = "sha256-1mh6gam+3VBdZBmgi0DjPuei80Q6tBSWqoL1im362V0=";
+        rev = "37a5db064e0f80d0d747411d89236f191db094e6";
+        hash = "sha256-0eq1ybi78/X+V6/LKx8Fzn54Q1pIaa3T+XQlWM2+4PE=";
       };
   pnpmDeps = callPackage ./pnpm-deps.nix {
     inherit src version;
