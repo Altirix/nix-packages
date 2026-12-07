@@ -257,7 +257,7 @@ win over the values the module sets. Put its secrets in `environmentFile`, never
 
 To change a limit, copy `share/balance/limits.json` of the package, edit the copy, and set `limitsFile` to it. The
 API checks the file strictly and stops at start on a key it does not know. A copy made before 2026-12-07 may still
-hold the GPU seconds budget for each IP of the removed local reader in its `scan` section: remove that key. Compare
+hold `gpuSecondsPerIp` of the removed local reader in its `scan` section: remove that key. Compare
 your copy with the package's file after each upgrade.
 
 ## Run balance-admin
