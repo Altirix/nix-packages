@@ -213,7 +213,7 @@ sudo balance-admin groups list
 ```
 
 ```sh
-sudo balance-admin groups create --name "Flat 3" --currency EUR --member Ana --member Ben --base-url https://balance.example.org
+sudo balance-admin groups create --name "Flat 3" --currency EUR --member Ana --member Ben
 ```
 
 ```sh
