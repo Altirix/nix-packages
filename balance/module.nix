@@ -127,8 +127,8 @@ let
     }
     // cfg.worker.settings;
 
-  # The admin tool reads what the API reads.
-  adminEnv = apiEnv;
+  # The admin tool reads what the API reads, and the site address for the join links it prints.
+  adminEnv = apiEnv // { PUBLIC_BASE_URL = cfg.baseUrl; };
 
   # A strict sandbox for the Node processes. MemoryDenyWriteExecute stays off: V8 compiles JavaScript to machine code
   # at run time, and Node stops at start with it on (tested with the kernel's PR_SET_MDWE, which systemd uses).
