@@ -29,6 +29,7 @@ let
       domain = "balance.example.org";
       groupCreation = "operator";
       openFirewall = true;
+      demo.enable = true;
       scan = {
         provider = "anthropic";
         anthropic = {
@@ -97,7 +98,7 @@ let
       for u in "$api" "$worker" "$migrate"; do
         for f in "$u"/*.service; do
           echo "== $f"
-          grep -E '^(ExecStart|User|LoadCredential|Environment="(DATABASE_URL|OBJECT_STORAGE_DRIVER|API_HOST|GROUP_CREATION|SCAN_PROVIDER))' "$f" || true
+          grep -E '^(ExecStart|User|LoadCredential|Environment="(DATABASE_URL|OBJECT_STORAGE_DRIVER|API_HOST|GROUP_CREATION|DEMO_GROUP|SCAN_PROVIDER))' "$f" || true
           # No secret in the unit: credentials come in by file.
           if grep -qiE 'SECRET_KEY=|API_KEY=|DATABASE_URL=postgres(ql)?://[^@]*:[^@]*@' "$f"; then
             echo "a secret value is in $f" >&2
@@ -136,6 +137,7 @@ in
     server = own.balance-server;
     web = own.balance-web;
     groupCreation = "operator";
+    demo = "on";
   };
 
   balance-forwarded-for = import ./forwarded-for.nix { inherit pkgs; server = own.balance-server; web = own.balance-web; };
@@ -149,8 +151,17 @@ in
     grep -q '^Environment="SCAN_PROVIDER=anthropic"' "$api/balance-api.service"
     grep -q '^Environment="SCAN_ANTHROPIC_MODEL=claude-haiku-5-5"' "$api/balance-api.service"
     grep -q '^LoadCredential=anthropic-api-key:/run/secrets/anthropic-api-key' "$api/balance-api.service"
+    # The demo switch reaches the API, the worker and balance-admin.
+    grep -q '^Environment="DEMO_GROUP=on"' "$api/balance-api.service"
+    grep -q '^Environment="DEMO_GROUP=on"' "$worker/balance-worker.service"
+    grep -qF -- '--setenv=DEMO_GROUP=on' "$admin/bin/balance-admin"
   '';
-  balance-module-external = moduleCheck "external" configs.external "";
+  balance-module-external = moduleCheck "external" configs.external ''
+    # The demo is off by default, for all three.
+    grep -q '^Environment="DEMO_GROUP=off"' "$api/balance-api.service"
+    grep -q '^Environment="DEMO_GROUP=off"' "$worker/balance-worker.service"
+    grep -qF -- '--setenv=DEMO_GROUP=off' "$admin/bin/balance-admin"
+  '';
   balance-module-proxied = moduleCheck "proxied" configs.proxied ''
     # Plain HTTP only, no certificate asked for, the proxy trusted and its X-Forwarded-For left alone.
     jq -e '.apps.http.servers | to_entries | all(.value.listen == [":80"])' adapted.json > /dev/null

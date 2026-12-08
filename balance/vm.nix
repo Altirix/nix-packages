@@ -1,7 +1,7 @@
 # NixOS VM test of services.balance: boots a host with everything local (Postgres, files, Caddy), waits for the
 # migration job, the API and the worker, checks the API and the web app through Caddy (with the CSP header), makes a
-# group with balance-admin and joins it through the API. Needs KVM in practice: under plain emulation it took 11
-# minutes. Not a flake check, so CI doesn't run it: nix build -L .#balance-vm-test (flake.nix).
+# group with balance-admin and joins it through the API, and opens the public demo group. Needs KVM in practice:
+# under plain emulation it took 11 minutes. Not a flake check, so CI doesn't run it: nix build -L .#balance-vm-test (flake.nix).
 { self, pkgs }:
 pkgs.testers.runNixOSTest {
   name = "balance";
@@ -16,6 +16,7 @@ pkgs.testers.runNixOSTest {
         # Caddy gives *.localhost a certificate of its own CA, no ACME.
         domain = "balance.localhost";
         groupCreation = "operator";
+        demo.enable = true;
         # The VM has no internet.
         rates.enable = false;
       };
@@ -62,6 +63,10 @@ pkgs.testers.runNixOSTest {
         token, group = m.group(1), m.group(2)
         machine.succeed(f"curl -fsSk -H 'Authorization: Bearer {token}' https://balance.localhost/v1/groups/{group} | jq -e '.name == \"VM\"'")
         machine.succeed("balance-admin stats")
+
+    with subtest("public demo group"):
+        machine.succeed("curl -fsSk https://balance.localhost/v1/demo | jq -e '.group_id and .token'")
+        machine.succeed("balance-admin demo status --json | jq -e '.demo_group == \"on\" and .group_id != null'")
 
     with subtest("worker ticks"):
         machine.wait_until_succeeds("test -e /run/balance-worker/alive", timeout=120)

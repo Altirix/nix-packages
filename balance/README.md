@@ -29,7 +29,7 @@ No production host runs this module yet.
 | ------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `balance-migrate.service` | One-shot job. Applies the database migrations. The API and the worker start after it.                     |
 | `balance-api.service`     | The HTTP API on `127.0.0.1:8787`. It counts as started once `/v1/healthz` answers.                        |
-| `balance-worker.service`  | Recurring bills, exchange rates, retention, and attachment clean up.                                      |
+| `balance-worker.service`  | Recurring bills, exchange rates, retention, attachment clean up, demo group resets.                       |
 | `services.postgresql`     | A local database `balance` with a role `balance`. Peer login over the unix socket, so no password exists. |
 | `/var/lib/balance/files`  | Attachment files, with the API's `filesystem` driver. The API and the worker share it.                    |
 | `services.caddy`          | A virtual host for your domain. It serves the web app and sends `/v1` to the API.                         |
@@ -100,7 +100,8 @@ fetches the binaries of the build platform.
 | `trustedProxies`                  | `[ ]`                          | Addresses of the proxies in front of Caddy. See "Behind another proxy".                 |
 | `https`                           | `true`                         | `false`: Caddy serves plain HTTP on port 80, for a proxy in front that holds the name.  |
 | `groupCreation`                   | `open`                         | `operator`: only `balance-admin groups create` makes groups.                            |
-| `limitsFile`                      | the package's `limits.json`    | Rate limits, quotas, caps, retention. See "A limits file of your own".                  |
+| `demo.enable`                     | `false`                        | A public demo group that anyone can open and change. See "Public demo group".           |
+| `limitsFile`                      | the package's `limits.json`    | Rate limits, quotas, caps, retention, demo resets. See "A limits file of your own".     |
 | `logLevel`                        | `info`                         | Log level of the API and the worker.                                                    |
 | `database.createLocally`          | `true`                         | Local Postgres with peer login.                                                         |
 | `database.urlFile`                | none                           | File with a full `DATABASE_URL`, for an existing Postgres.                              |
@@ -253,12 +254,67 @@ docs/developer-guide.md). To run such a reader of your own, build the server fro
 `package`. Leave `scan.provider` null, and set `SCAN_PROVIDER` and the reader's other keys in `api.settings`. They
 win over the values the module sets. Put its secrets in `environmentFile`, never in `api.settings`.
 
+## Public demo group
+
+The server can offer one public demo group, so a visitor can try the app before making a group. It is off by
+default. To turn it on:
+
+```nix
+{
+  services.balance.demo.enable = true;
+}
+```
+
+The module then sets `DEMO_GROUP=on` for the API, the worker, and `balance-admin`. With it off they get
+`DEMO_GROUP=off`: no demo route, no entry on the start page, and no demo rows in the database. The demo needs database
+migration 0009, which the migration job applies.
+
+| Topic          | Detail                                                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Who can use it | Anyone who opens the start page can open the demo group with "Try the demo" and change it.                        |
+| Reset          | The worker replaces it with a fresh copy of the sample data on a schedule. Each reset makes a new group and link. |
+| Refused        | Photo uploads, the server receipt reader, a PIN, a new link, delete for everyone, imports, payment details.       |
+| Quota          | Its own smaller quota. A full demo refuses changes until the next reset. Other groups are not affected.           |
+| Group cap      | It does not count against the group cap, and retention never deletes it.                                          |
+| Group creation | It works with `groupCreation = "operator"` too.                                                                   |
+
+The reset interval is `resetHours` in the `demo` section of the limits file: 6 hours by default, from 1 to 168. The
+module has no option for it. To change it, or the demo quotas `maxEventsPerGroup` and `maxGroupStorageBytes`, use a
+limits file of your own (next section). A reset can come up to one worker tick (`worker.tickSeconds`) late.
+
+Anyone can type any text into the demo group. To remove it before the next reset, reset the demo group by hand:
+
+```sh
+sudo balance-admin demo reset
+```
+
+To turn the demo off, set `demo.enable = false` and switch. The old demo group stays open to the phones that hold its
+link until you delete it:
+
+```sh
+sudo balance-admin demo remove --yes
+```
+
+`DEMO_GROUP` in `api.settings` or `worker.settings` wins over the value of `demo.enable` for that unit, like every key
+there. `balance-admin` takes the API's value. Prefer `demo.enable`, which sets the same value for all three.
+
+"Public demo group" in upstream's deploy/README.md has the details: the sample data, what a reset does to a phone that
+holds the old group, and what a busy demo can do.
+
 ## A limits file of your own
 
-To change a limit, copy `share/balance/limits.json` of the package, edit the copy, and set `limitsFile` to it. The
-API checks the file strictly and stops at start on a key it does not know. A copy made before 2026-12-07 may still
-hold `gpuSecondsPerIp` of the removed local reader in its `scan` section: remove that key. Compare
-your copy with the package's file after each upgrade.
+To change a limit, copy `share/balance/limits.json` of the package, edit the copy, and set `limitsFile` to it:
+
+```nix
+{
+  services.balance.limitsFile = ./balance-limits.json;
+}
+```
+
+Its `demo` section holds the reset interval and the quotas of the public demo group. The section is optional: a copy
+without it gets the defaults. The API checks the file strictly and stops at start on a key it does not know. A copy
+made before 2026-12-07 may still hold `gpuSecondsPerIp` of the removed local reader in its `scan` section: remove that
+key. Compare your copy with the package's file after each upgrade.
 
 ## Run balance-admin
 
@@ -278,6 +334,18 @@ sudo balance-admin stats
 
 `groups create` prints the join link once. The link starts with `baseUrl`. To use a different address, give
 `--base-url`. With `groupCreation = "operator"`, this is the only way to make a group.
+
+These commands show and manage the public demo group (see "Public demo group"):
+
+```sh
+sudo balance-admin demo status
+```
+
+| Command                | Result                                                                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `demo status [--json]` | The switch, the reset interval, the current demo group, and when the next reset is due.                                |
+| `demo reset`           | Replaces the demo group now. With `demo.enable = false` it exits with code 3.                                          |
+| `demo remove [--yes]`  | Deletes the demo group and its link, after you turn the demo off. Without `--yes` it only prints what it would delete. |
 
 ## Backups
 
@@ -334,14 +402,14 @@ nix build .#balance-server .#balance-web
 nix build -L .#checks.x86_64-linux.balance-smoke-open
 ```
 
-| Check                                                                       | What it does                                                                                                                               |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `balance-server`, `balance-web`                                             | The packages build.                                                                                                                        |
-| `balance-smoke-open`, `balance-smoke-operator`                              | Runs Postgres, the migrations, the API, Caddy, `balance-admin`, and the worker in the build sandbox. One run for each group creation mode. |
-| `balance-forwarded-for`                                                     | Reads the `X-Forwarded-For` header that Caddy gives the API, alone and behind a proxy.                                                     |
-| `balance-module-local`, `balance-module-external`, `balance-module-proxied` | Evaluates three host configurations. Looks for secrets in the unit files. Checks the Caddy config with `caddy adapt`.                      |
-| `balance-assertions`                                                        | A wrong combination stops with the message of the module.                                                                                  |
-| `balance-vm-test` (not a check)                                             | Boots a NixOS VM with the module: migrations, the API through Caddy, `balance-admin`, a join, the worker.                                  |
+| Check                                                                       | What it does                                                                                                                                                                         |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `balance-server`, `balance-web`                                             | The packages build.                                                                                                                                                                  |
+| `balance-smoke-open`, `balance-smoke-operator`                              | Runs Postgres, the migrations, the API, Caddy, `balance-admin`, and the worker in the build sandbox. One run for each group creation mode, the operator run with the demo group on.  |
+| `balance-forwarded-for`                                                     | Reads the `X-Forwarded-For` header that Caddy gives the API, alone and behind a proxy.                                                                                               |
+| `balance-module-local`, `balance-module-external`, `balance-module-proxied` | Evaluates three host configurations. Looks for secrets in the unit files. Checks the Caddy config with `caddy adapt`, and `DEMO_GROUP` for the API, the worker, and `balance-admin`. |
+| `balance-assertions`                                                        | A wrong combination stops with the message of the module.                                                                                                                            |
+| `balance-vm-test` (not a check)                                             | Boots a NixOS VM with the module: migrations, the API through Caddy, `balance-admin`, a join, the demo group, the worker.                                                            |
 
 Each check is a CI job. The VM test is not a CI job, because it needs KVM:
 

@@ -1,7 +1,7 @@
 # End-to-end smoke test of the built packages, run in the Nix build sandbox (no VM, no KVM needed): a throw-away
 # Postgres on a unix socket with peer authentication (as the module sets it up), the migration job, the API, Caddy with
 # the site the module generates, balance-admin and the worker. Run by smoke.nix, which sets the variables.
-# shellcheck shell=bash disable=SC2154 # site, share, web, groupCreation and out come from the derivation.
+# shellcheck shell=bash disable=SC2154 # site, share, web, groupCreation, demo and out come from the derivation.
 set -euo pipefail
 
 work=$TMPDIR/balance
@@ -47,6 +47,8 @@ export LOG_LEVEL=info
 export LIMITS_FILE=$share/limits.json
 export OBJECT_STORAGE_DRIVER=filesystem
 export OBJECT_STORAGE_PATH=$work/files
+# The API, balance-admin and the worker read the same switch, as the module sets it.
+export DEMO_GROUP=$demo
 
 step "balance-api (GROUP_CREATION=$groupCreation)"
 API_ENV=production API_HOST=127.0.0.1 API_PORT=18787 TRUSTED_PROXY_HOPS=1 GROUP_CREATION=$groupCreation \
@@ -117,6 +119,19 @@ if [ "$groupCreation" = operator ]; then
   [ "$code" = 403 ]
 fi
 
+if [ "$demo" = on ]; then
+  step "the public demo group: GET /v1/demo, then a join with its link"
+  demo_link=$(curl -fsS http://localhost:18080/v1/demo)
+  demo_group=$(jq -er .group_id <<<"$demo_link")
+  demo_token=$(jq -er .token <<<"$demo_link")
+  curl -fsS -H "Authorization: Bearer $demo_token" "http://localhost:18080/v1/groups/$demo_group" > /dev/null
+  echo "joined the demo group $demo_group"
+else
+  code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/v1/demo)
+  echo "GET /v1/demo with the demo off: $code"
+  [ "$code" = 404 ]
+fi
+
 if command -v balance-admin >/dev/null; then
   step "balance-admin groups create, then a join through the API"
   created=$(GROUP_CREATION=$groupCreation balance-admin groups create --name 'Smoke test' --currency EUR \
@@ -133,6 +148,15 @@ if command -v balance-admin >/dev/null; then
     "http://localhost:18080/v1/groups/$group")
   [ "$code" = 401 ]
   balance-admin stats
+  status=$(balance-admin demo status --json)
+  echo "demo status: $status"
+  [ "$(jq -r .demo_group <<<"$status")" = "$demo" ]
+  if [ "$demo" = on ]; then
+    [ "$(jq -r .group_id <<<"$status")" = "$demo_group" ]
+    balance-admin demo reset
+    [ "$(curl -fsS http://localhost:18080/v1/demo | jq -r .group_id)" != "$demo_group" ]
+    echo "balance-admin demo reset made a new demo group"
+  fi
 else
   echo "== balance-admin is not in this build: skipped"
 fi
