@@ -83,6 +83,8 @@ let
     NODE_ENV = "production";
     LOG_LEVEL = cfg.logLevel;
     LIMITS_FILE = toString cfg.limitsFile;
+    # The API, the worker and balance-admin read the same switch.
+    DEMO_GROUP = if cfg.demo.enable then "on" else "off";
   }
   // optionalAttrs cfg.database.createLocally { DATABASE_URL = databaseUrl; }
   // storageEnv;
@@ -361,13 +363,30 @@ in
       '';
     };
 
+    demo.enable = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        A public demo group (DEMO_GROUP=on for the API, the worker and balance-admin), so a visitor can try the app
+        before making a group. The start page shows "Try the demo". Anyone who opens the start page can open the
+        demo group and change it. The worker replaces it with fresh sample data every `demo.resetHours` hours of
+        the limits file (6 by default, see `limitsFile`); `balance-admin demo reset` replaces it at once. The demo
+        group takes no photo uploads, no server receipt scan, no PIN, no new link, no imports and no payment
+        details, has its own smaller quota, and does not count against the group cap. It works with
+        `groupCreation = "operator"`. False: no demo route and no entry on the start page. After turning it off,
+        run `balance-admin demo remove --yes` to delete the old demo group. See "Public demo group" in
+        deploy/README.md of Altirix/balance.
+      '';
+    };
+
     limitsFile = mkOption {
       type = types.path;
       default = "${cfg.package}/share/balance/limits.json";
       defaultText = literalExpression ''"''${config.services.balance.package}/share/balance/limits.json"'';
       description = ''
-        Rate limits, quotas, instance caps and retention (config/limits.json of Altirix/balance). Read at start. To
-        change a value, copy the file of the package, edit it and point this option at the copy.
+        Rate limits, quotas, instance caps, retention, and the reset interval and quotas of the demo group (its
+        `demo` section) (config/limits.json of Altirix/balance). Read at start. To change a value, copy the file of
+        the package, edit it and point this option at the copy.
       '';
     };
 
