@@ -4,7 +4,7 @@ The server reads files itself from the disk it runs on, sends them to a model be
 (LiteLLM, for one) and returns only a short answer, so the files never pass through the orchestrator's context.
 It starts in the project directory, so it can read what the agent works on. Tools: list_models, ask, map_files.
 
-Settings come from the environment, all read at call time:
+Settings come from the environment, read at call time except DELEGATE_CONCURRENCY (read once, at the first request):
   DELEGATE_BASE_URL         gateway base, e.g. https://llm.example.com/v1 (required)
   DELEGATE_API_KEY_FILE     file with the key, read at every call so a rotated key works (preferred)
   DELEGATE_API_KEY          the key itself, when there is no file
@@ -14,14 +14,16 @@ Settings come from the environment, all read at call time:
   DELEGATE_MAX_FILE_BYTES   per file (default 524288), DELEGATE_MAX_TOTAL_BYTES per call (default 2097152)
   DELEGATE_TIMEOUT          seconds per gateway request (default 300), DELEGATE_CONCURRENCY parallel requests (4)
 
-Files are refused when they sit outside the roots (symlinks are resolved first), look like secrets (see SECRET_NAMES)
-or are binary, and skipped when over a size limit. Every refusal and skip is reported in the answer.
+Files are refused when they sit outside the roots (symlinks are resolved first), look like secrets (see SECRET_NAMES),
+are the key file itself or are binary, and skipped when over a size limit. Every refusal and skip is reported in the
+answer. Globs never name files outside the roots: only a count is reported.
 """
 
 import asyncio
 import fnmatch
-import glob
+import logging
 import os
+import stat
 from pathlib import Path
 
 import httpx
@@ -31,12 +33,19 @@ from mcp.server.mcpserver.exceptions import ToolError
 # Names refused wherever they are. Name based on purpose: it needs no key and no parsing, and a file that is
 # encrypted today may be plain text tomorrow. secrets*.yaml is refused too, though sops files are safe to send.
 SECRET_NAMES = (
-    ".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", ".netrc", ".git-credentials",
-    "secrets*.yaml", "secrets*.yml", "secrets*.json",
+    "*.env", ".env*", ".envrc", ".npmrc", ".pypirc", ".pgpass", ".netrc", ".git-credentials", ".vault-pass*",
+    "id_*", "secret*", "secrets*", "credentials*", "*-key", "*_key", "*.key",
+    "*.kdbx", "*.jks", "*.keystore", "*.p8", "*.p12", "*.pfx", "*.pem", "*.ppk",
+    "*.tfstate", "*.tfstate.*", "*.tfvars", ".git",
 )
-SECRET_DIRS = (".git", ".ssh", ".gnupg")
+# Each entry is a run of directory names that must appear in a row, so (".config", "gh") does not refuse all of
+# .config.
+SECRET_DIRS = (
+    (".aws",), (".kube",), (".docker",), (".gnupg",), (".ssh",), (".git",), (".password-store",), (".config", "gh"),
+)
 MAX_FILES = 500  # matches taken from the paths of one call
 BINARY_PROBE = 8192
+MAX_WALK = 50000  # directory entries looked at by the glob walk of one pattern, so a huge tree cannot hang a call
 
 mcp = MCPServer("delegate", instructions=(
     "Hands bulk reading and summarising to cheaper models, so the files stay out of your context. "
@@ -99,7 +108,11 @@ def pick_model(model, private):
 
 def roots():
     found = env("DELEGATE_ROOTS")
-    return [os.path.realpath(r) for r in (found.split(":") if found else [os.getcwd()]) if r]
+    found = [os.path.realpath(r) for r in (found.split(":") if found else [os.getcwd()]) if r]
+    if not found:
+        # A silent fall back to the working directory would widen what the owner meant to allow.
+        raise DelegateError("DELEGATE_ROOTS names no directory")
+    return found
 
 
 def inside(path, root):
@@ -108,14 +121,27 @@ def inside(path, root):
 
 def secret_reason(path):
     parts = Path(path).parts
-    for d in SECRET_DIRS:
-        if d in parts[:-1]:
-            return f"inside {d}/"
+    dirs = [d.lower() for d in parts[:-1]]
+    for seq in SECRET_DIRS:
+        n = len(seq)
+        if any(tuple(dirs[i:i + n]) == seq for i in range(len(dirs) - n + 1)):
+            return f"inside {'/'.join(seq)}/"
     name = parts[-1].lower() if parts else ""
     for pattern in SECRET_NAMES:
-        if fnmatch.fnmatch(name, pattern):
+        if fnmatch.fnmatchcase(name, pattern):
             return f"name matches {pattern}"
     return ""
+
+
+def key_file():
+    path = env("DELEGATE_API_KEY_FILE")
+    if not path:
+        return None, None
+    try:
+        st = os.stat(path)
+    except OSError:
+        return os.path.realpath(path), None
+    return os.path.realpath(path), (st.st_dev, st.st_ino)
 
 
 def vet(spec_path, rts):
@@ -128,9 +154,98 @@ def vet(spec_path, rts):
         why = secret_reason(p)
         if why:
             return None, f"refused, {why}"
+    if real == key_file()[0]:
+        return None, "refused, it is the key file"
     if not os.path.isfile(real):
         return None, "not a regular file" if os.path.exists(real) else "not found"
     return real, ""
+
+
+def part_match(pattern, name):
+    # Like glob: a wildcard does not match a leading dot, so `*` skips .env and `**` skips .git.
+    return (not name.startswith(".") or pattern.startswith(".")) and fnmatch.fnmatchcase(name, pattern)
+
+
+def match(pat, name):
+    """Does the list of path parts `name` fit the list of pattern parts `pat`? `**` is zero or more directories."""
+    if not pat:
+        return not name
+    if pat[0] == "**":
+        return match(pat[1:], name) or (bool(name) and not name[0].startswith(".") and match(pat, name[1:]))
+    return bool(name) and part_match(pat[0], name[0]) and match(pat[1:], name[1:])
+
+
+def could(pat, name):
+    """Can a file below the directory `name` still fit `pat`? Used to prune the walk."""
+    if not name:
+        return bool(pat)
+    if not pat:
+        return False
+    if pat[0] == "**":
+        return could(pat[1:], name) or (not name[0].startswith(".") and could(pat, name[1:]))
+    return part_match(pat[0], name[0]) and could(pat[1:], name[1:])
+
+
+def expand(spec, rts):
+    """Files a glob names. The walk does not follow directory links, so a link loop cannot trap it, and it stops
+    after MAX_FILES matches or MAX_WALK entries. Returns (matches inside the roots, count outside, cut short)."""
+    full = spec if os.path.isabs(spec) else os.path.join(rts[0], spec)
+    parts = [p for p in full.split(os.sep) if p]
+    cut = next(i for i, p in enumerate(parts) if any(c in p for c in "*?["))
+    pat = parts[cut:]
+    base = os.path.realpath(os.sep + os.sep.join(parts[:cut]))
+    found, seen, short = [], 0, False
+    for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+        rel = [] if dirpath == base else os.path.relpath(dirpath, base).split(os.sep)
+        dirnames[:] = sorted(d for d in dirnames if could(pat, rel + [d]))
+        for f in sorted(filenames):
+            seen += 1
+            if match(pat, rel + [f]):
+                found.append(os.path.join(dirpath, f))
+        seen += len(dirnames)
+        if len(found) > MAX_FILES or seen > MAX_WALK:
+            short = True
+            break
+    mine = [m for m in found if any(inside(os.path.realpath(m), r) for r in rts)]
+    return sorted(mine), len(found) - len(mine), short
+
+
+def read_capped(real, rts, key_id, max_file):
+    """Open once, check the opened file and read at most max_file+1 bytes. Returns (data, problem). Checking the
+    descriptor, not the path, closes the gap in which a path is swapped for a link after vet() looked at it."""
+    try:
+        fd = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError as e:
+        return None, f"unreadable ({e.strerror})"
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None, "not a regular file"
+        try:
+            now = os.readlink(f"/proc/self/fd/{fd}")
+        except OSError:
+            now = real
+        if not any(inside(now, r) for r in rts):
+            return None, "outside the allowed roots"
+        why = secret_reason(now)
+        if why:
+            return None, f"refused, {why}"
+        if key_id == (st.st_dev, st.st_ino):
+            return None, "refused, it is the key file"
+        over = f"skipped, over the {max_file} byte file limit"
+        if st.st_size > max_file:
+            return None, f"skipped, {st.st_size} bytes is over the {max_file} byte file limit"
+        data = b""
+        while len(data) <= max_file:
+            chunk = os.read(fd, max_file + 1 - len(data))
+            if not chunk:
+                break
+            data += chunk
+        return (None, over) if len(data) > max_file else (data, "")
+    except OSError as e:
+        return None, f"unreadable ({e.strerror})"
+    finally:
+        os.close(fd)
 
 
 def gather(paths):
@@ -138,17 +253,22 @@ def gather(paths):
     rts = roots()
     max_file = number("DELEGATE_MAX_FILE_BYTES", 512 * 1024)
     max_total = number("DELEGATE_MAX_TOTAL_BYTES", 2 * 1024 * 1024)
+    key_id = key_file()[1]
     files, notes, seen, total = [], [], set(), 0
     candidates = []
     for spec in paths:
-        full = spec if os.path.isabs(spec) else os.path.join(rts[0], spec)
         if any(c in spec for c in "*?["):
-            matches = sorted(m for m in glob.glob(full, recursive=True) if not os.path.isdir(m))
-            if not matches:
+            matches, outside, short = expand(spec, rts)
+            if outside:
+                # A count only: names outside the roots must not reach the caller.
+                notes.append(f"{spec}: {outside} matches outside the allowed roots")
+            if short:
+                notes.append(f"{spec}: stopped early, too many entries")
+            if not matches and not outside:
                 notes.append(f"{spec}: no match")
             candidates += matches
         else:
-            candidates.append(full)
+            candidates.append(spec if os.path.isabs(spec) else os.path.join(rts[0], spec))
     if len(candidates) > MAX_FILES:
         notes.append(f"only the first {MAX_FILES} of {len(candidates)} matches are used")
         candidates = candidates[:MAX_FILES]
@@ -161,17 +281,12 @@ def gather(paths):
         if real in seen:
             continue
         seen.add(real)
-        size = os.path.getsize(real)
-        if size > max_file:
-            notes.append(f"{shown}: skipped, {size} bytes is over the {max_file} byte file limit")
+        data, why = read_capped(real, rts, key_id, max_file)
+        if data is None:
+            notes.append(f"{shown}: {why}")
             continue
-        if total + size > max_total:
+        if total + len(data) > max_total:
             notes.append(f"{shown}: skipped, would pass the {max_total} byte total limit")
-            continue
-        try:
-            data = Path(real).read_bytes()
-        except OSError as e:
-            notes.append(f"{shown}: unreadable ({e.strerror})")
             continue
         if b"\0" in data[:BINARY_PROBE]:
             notes.append(f"{shown}: skipped, binary")
@@ -182,7 +297,11 @@ def gather(paths):
 
 
 def clean(text, key):
-    """A short, single-line piece of gateway output, with the key cut out in case a gateway echoes it."""
+    """A short, single-line piece of gateway output, with the key cut out in case a gateway echoes it. The key is
+    cut before the white space is collapsed, so a key that contains a line break is still found."""
+    text = str(text)
+    if key:
+        text = text.replace(key, "***")
     text = " ".join(text.split())
     if key:
         text = text.replace(key, "***")
@@ -198,10 +317,18 @@ async def gateway(method, path, payload=None):
     url = base_url() + path
     key = api_key()
     headers = {"Authorization": f"Bearer {key}"} if key else {}
+    timeout = number("DELEGATE_TIMEOUT", 300)
+
+    async def request():
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            return await client.request(method, url, headers=headers, json=payload)
+
     try:
-        async with _gate, httpx.AsyncClient(timeout=number("DELEGATE_TIMEOUT", 300)) as client:
-            r = await client.request(method, url, headers=headers, json=payload)
-    except httpx.TimeoutException:
+        # The httpx timeout is per read, so a gateway that drips bytes would never trip it. wait_for is the
+        # deadline of the whole request. It starts after the slot is won, so a queued call is not cut short.
+        async with _gate:
+            r = await asyncio.wait_for(request(), timeout)
+    except (TimeoutError, httpx.TimeoutException):
         raise DelegateError("gateway did not answer in time (DELEGATE_TIMEOUT)") from None
     except httpx.HTTPError as e:
         raise DelegateError(f"gateway unreachable ({type(e).__name__})") from None
@@ -228,11 +355,18 @@ async def complete(model, prompt, files, max_tokens):
         payload["max_tokens"] = max_tokens
     data = await gateway("POST", "/chat/completions", payload)
     try:
-        answer = data["choices"][0]["message"]["content"] or ""
+        answer = data["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError):
         raise DelegateError("gateway answer has no choices[0].message.content") from None
+    if not isinstance(answer, str):
+        answer = ""  # null or a list of parts: treated as no text
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
-    return answer.strip(), usage.get("prompt_tokens"), usage.get("completion_tokens")
+    return answer.strip(), count(usage.get("prompt_tokens")), count(usage.get("completion_tokens"))
+
+
+def count(n):
+    """A token count, or None when the gateway sent something that is not a whole number."""
+    return n if isinstance(n, int) and not isinstance(n, bool) else None
 
 
 def tokens(n):
@@ -293,7 +427,11 @@ async def map_files(prompt: str, paths: list[str], model: str | None = None, pri
 
 
 def main():
+    # httpx logs every request URL at INFO, and a base URL may carry credentials (https://user:pass@host).
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     mcp.run()
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -82,21 +82,27 @@ Settings are environment variables:
 | `DELEGATE_API_KEY` | The key itself, when there is no file. |
 | `DELEGATE_DEFAULT_MODEL` | Model used when the caller names none. |
 | `DELEGATE_PRIVATE_MODELS` | Comma list of local models. `private=true` calls may use only these, and fail if the list is empty. |
-| `DELEGATE_ROOTS` | Colon list of directories files may come from. Default: the working directory. |
+| `DELEGATE_ROOTS` | Colon list of directories files may come from. Default: the working directory. A list with no directory (`:`) is an error. |
 | `DELEGATE_MAX_FILE_BYTES` | Largest file. Default 524288. |
 | `DELEGATE_MAX_TOTAL_BYTES` | Most bytes in one call. Default 2097152. |
-| `DELEGATE_TIMEOUT` | Seconds per gateway request. Default 300. |
-| `DELEGATE_CONCURRENCY` | Parallel gateway requests. Default 4. |
+| `DELEGATE_TIMEOUT` | Seconds for a whole gateway request, also when the gateway sends its answer slowly. Default 300. |
+| `DELEGATE_CONCURRENCY` | Parallel gateway requests. Default 4. Read once, at the first request. |
 
 What the server never reads:
 
 | File | Why |
 | --- | --- |
-| Outside the roots | Paths and globs are resolved with `realpath`, so a symlink out of the roots is refused. |
-| `.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`, `.netrc`, `.git-credentials` | Likely secrets. |
-| `secrets*.yaml`, `secrets*.yml`, `secrets*.json` | Refused by name, even when sops encrypted. |
-| Anything under `.git/`, `.ssh/`, `.gnupg/` | Likely secrets. |
+| Outside the roots | Paths and globs are resolved with `realpath`, so a symlink out of the roots is refused. The file is checked again after it is opened. |
+| The key file (`DELEGATE_API_KEY_FILE`) | Refused by real path, and by name when the name is on this list. |
+| Names: `*.env`, `.env*`, `.envrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.netrc`, `.git-credentials`, `.vault-pass*`, `id_*`, `secret*`, `secrets*`, `credentials*`, `*-key`, `*_key`, `*.key` | Likely secrets. `secrets*.yaml` is refused too, even when sops encrypted. |
+| Names: `*.kdbx`, `*.jks`, `*.keystore`, `*.p8`, `*.p12`, `*.pfx`, `*.pem`, `*.ppk`, `*.tfstate`, `*.tfstate.*`, `*.tfvars` | Keys, key stores and Terraform state. |
+| Anything under `.aws/`, `.kube/`, `.docker/`, `.gnupg/`, `.ssh/`, `.git/`, `.password-store/`, `.config/gh/` | Likely secrets. |
 | Binary files | A NUL byte in the first 8 KiB. |
+
+Globs: `*` and `?` do not match a leading dot, and `**` does not enter dot directories (like the shell). The walk does
+not follow directory symlinks and stops after 500 matches. A glob that reaches outside the roots reports only a count
+("N matches outside the allowed roots"), never names. A file is read at most up to the size limit plus one byte, so a
+file that grows while it is read is still capped.
 
 Files over a size limit are skipped. Every refusal and skip is listed at the end of the answer. Gateway errors come
 back as a tool error with the HTTP status and a short body. The key is never logged or put in a message.

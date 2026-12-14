@@ -16,7 +16,12 @@ Read the delegate-mcp section of `README.md` first. This file has what a new ses
 | `httpx` for HTTP | It is in the `mcp` closure already. |
 | `DelegateError` is a `ToolError` | The client gets a clean message. The server logs no traceback. |
 | Secret files refused by name | No parsing and no key needed. `secrets*.yaml` is refused even when sops encrypted. |
-| Settings read at every call | A rotated key file works without a restart. |
+| Settings read at every call | A rotated key file works without a restart. `DELEGATE_CONCURRENCY` is read once. |
+| Glob walk with `os.walk`, no directory links | `glob.glob` follows links and can loop. The walk stops at 500 matches or 50000 entries. |
+| Globs outside the roots give a count | Names outside the roots must not reach the caller or the model. |
+| File opened once, checked on the descriptor | Closes the gap between the check and the read. Read is capped at limit plus one byte. |
+| `wait_for` around each gateway request | The httpx timeout is per read, so a gateway that drips bytes needs a hard deadline. |
+| httpx and httpcore loggers at WARNING | The INFO line prints the URL, and a base URL may hold credentials. |
 
 ## How to test again
 
@@ -36,4 +41,7 @@ New files must be known to git (`git add -N`) before nix sees them.
 | Path in root, `../` escape, symlink escape, `.env`, symlink to `.env`, `.git/`, binary, file and total limits | Proven against a fake gateway |
 | `private=true` with and without `DELEGATE_PRIVATE_MODELS`, and with a non-private model | Proven |
 | Gateway down, HTTP 500 with the key echoed in the body | Clean tool error, key replaced by `***` |
+| Each secret name and dir in the lists, `.*` glob, key file by path and by name | Proven against the built binary |
+| `/etc/*` gives a count only, link loop with `src/**/*.txt` is quick, growing file capped, dripping gateway times out | Proven |
+| `DELEGATE_ROOTS=":"` | Clear error |
 | Real LiteLLM gateway | Not tested |
