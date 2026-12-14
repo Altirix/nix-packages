@@ -13,7 +13,7 @@ flake.nix       packages.x86_64-linux.*, nixosModules.balance, and checks: every
 packages.nix    every package and what it's built with
 kicad/          kicad-master, kicad-mcp-pro (+ its Python set, kicad-python), kicad-routing-tools
 rea/            rea, rea-static, ghidra (12.2 with ARCompact)
-mcp/            digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, paperless-mcp, supergateway
+mcp/            delegate-mcp, digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, paperless-mcp, supergateway
 web/            agentgateway
 balance/        balance-server, balance-web, the NixOS module services.balance, its checks and VM test (README.md)
 checks/         the lint check: deadnix, statix, shellcheck, ruff, actionlint, doc links
@@ -59,6 +59,47 @@ Then, in a host:
 By default, Postgres, the attachment folder, and Caddy with its certificate are on the host. Each secret option takes
 a file path, never a value. [balance/README.md](balance/README.md) has all options. The settings of the lab are in
 nix-config (`modules/services/balance`).
+
+## delegate-mcp
+
+`delegate-mcp` is a local MCP server for a coding agent (Claude Code, Codex, OpenCode). The agent hands bulk reading to
+cheaper models behind an OpenAI-compatible gateway such as LiteLLM. The server reads the files itself, on the machine
+it runs on, so the files do not use the agent's tokens. Only a short answer comes back. It has no values of the lab:
+run it on the computer where the agent works, with the project directory as its working directory.
+
+| Tool | Use |
+| --- | --- |
+| `list_models()` | The gateway's models. Private ones are marked. |
+| `ask(prompt, paths=[], model=None, private=False, max_tokens=None)` | One task, with the files (or globs like `src/**/*.py`) it needs. |
+| `map_files(prompt, paths, model=None, private=False)` | The same task on each file, in parallel. One answer per file. |
+
+Settings are environment variables:
+
+| Variable | Meaning |
+| --- | --- |
+| `DELEGATE_BASE_URL` | Gateway base, for example `https://llm.example.com/v1`. Required. |
+| `DELEGATE_API_KEY_FILE` | File with the key. Read at every call, so a new key works at once. Preferred. |
+| `DELEGATE_API_KEY` | The key itself, when there is no file. |
+| `DELEGATE_DEFAULT_MODEL` | Model used when the caller names none. |
+| `DELEGATE_PRIVATE_MODELS` | Comma list of local models. `private=true` calls may use only these, and fail if the list is empty. |
+| `DELEGATE_ROOTS` | Colon list of directories files may come from. Default: the working directory. |
+| `DELEGATE_MAX_FILE_BYTES` | Largest file. Default 524288. |
+| `DELEGATE_MAX_TOTAL_BYTES` | Most bytes in one call. Default 2097152. |
+| `DELEGATE_TIMEOUT` | Seconds per gateway request. Default 300. |
+| `DELEGATE_CONCURRENCY` | Parallel gateway requests. Default 4. |
+
+What the server never reads:
+
+| File | Why |
+| --- | --- |
+| Outside the roots | Paths and globs are resolved with `realpath`, so a symlink out of the roots is refused. |
+| `.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`, `.netrc`, `.git-credentials` | Likely secrets. |
+| `secrets*.yaml`, `secrets*.yml`, `secrets*.json` | Refused by name, even when sops encrypted. |
+| Anything under `.git/`, `.ssh/`, `.gnupg/` | Likely secrets. |
+| Binary files | A NUL byte in the first 8 KiB. |
+
+Files over a size limit are skipped. Every refusal and skip is listed at the end of the answer. Gateway errors come
+back as a tool error with the HTTP status and a short body. The key is never logged or put in a message.
 
 ## nixpkgs
 
