@@ -886,6 +886,7 @@ inside the slice. The gateway marks it `broken (oom)` and offers `workspace_rest
 | Samples | Section 10.3. |
 | Resources | Use against caps for each project and for the slice. History for 24 h. |
 | Audit | Filterable log of owner actions and gateway events. |
+| Endpoints | Every MCP endpoint at the edge, not only the gateway's: up or down, tool count and probe time (the probe metrics), calls per hour and errors per client and tool (agentgateway's metrics), the token profiles that reach it, and links to the playwright views. Read-only. See 12.5. |
 
 ### 12.2 API
 
@@ -945,6 +946,21 @@ shipping picks it up:
 Logged: session start, bind, claim, release, break, end (reason), push result, upload, delete, download, tag change,
 role change, drain, change request and resolution, any rejected claim check, any gate refusal. Tool arguments are not
 logged here. The edge's agentgateway already logs full tool calls.
+
+### 12.5 Endpoints page: read-only, built on the monitoring stack
+
+The owner wants one place to see all MCP endpoints. The portal shows them, but it does not measure anything itself:
+
+1. Data comes from the lab's metrics store: the probe metrics (`mcp_probe_up`, `mcp_probe_tools`,
+   `mcp_probe_seconds`) and agentgateway's call metrics. The portal queries it with PromQL over HTTP. The URL is a module
+   option (`endpoints.metricsUrl`). Without it, the page is hidden.
+2. The list of endpoints comes from the same metrics (`target` label), so the portal needs no copy of the edge config.
+3. History, graphs and alerts stay in the monitoring dashboards. Each row links to its dashboard (`endpoints.dashboardUrl`
+   template).
+4. No actions on other endpoints. The portal cannot restart or reconfigure servers it does not run. Those servers are on
+   other VMs. Control there would need keys or a remote shell from the portal, which this design avoids. A restart is
+   still a deploy or `systemctl` on that VM.
+5. Endpoints that the gateway runs show their sessions too, with a link to the Sessions page.
 
 ## 13. Security
 
