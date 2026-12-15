@@ -873,6 +873,8 @@ inside the slice. The gateway marks it `broken (oom)` and offers `workspace_rest
 
 ## 12. Portal
 
+The page design (screens, flows, wireframes, checks) is in [session-gateway-portal.md](session-gateway-portal.md).
+
 ### 12.1 Features
 
 | Area | Functions |
