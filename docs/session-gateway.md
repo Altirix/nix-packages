@@ -107,6 +107,45 @@ An adapter is a Go package behind one interface. It answers six questions.
 | Asset need | REA needs samples. KiCad needs samples only for optional assets (datasheets, STEP files) that do not belong in git. |
 | Tool arguments | The claim check reads different tool names and argument shapes. |
 
+### Modular core: capabilities, not types (decided by the owner)
+
+The gateway must be reusable for any MCP server that needs one process or one workspace per session, not only REA and
+KiCad. So the core is a set of capabilities. A project turns on only the ones it needs. REA and KiCad are the first
+two users, not special cases.
+
+| Capability | What it gives | Needs | REA | KiCad | Plain single-tenant server |
+|------------|---------------|-------|-----|-------|----------------------------|
+| `transport` (always on) | MCP front end, a session id per client, one process per session started at first call, idle end, caps and eviction | Nothing | Yes | Yes | Yes |
+| `workspace` | A directory per session: `none`, `scratch` (empty, deleted at end) or `git` (clone with alternates, 5.3) | `transport` | `git` | `git` | `scratch` or `none` |
+| `sidecars` | More processes per session, started before the server, with a socket or port passed in its env | `transport` | No | Yes (headless KiCad) | Optional |
+| `relay` | Branch push through the gate, WIP push on idle, pull relay (8.4) | `workspace = git` | Yes | Yes | No |
+| `units` | Units, claims, leases, lead role, injected `list_units`, `claim_unit`, `release_unit` | `workspace = git` | Yes | Yes | No |
+| `shared` | Shared-state owners, `request_change`, stale marks, an optional reducer | `units` | Reducer | Owners only | No |
+| `store` | Content-addressed samples and assets, read-only views per project | `transport` | Yes | Optional (datasheets, STEP) | Optional |
+| `cache` | Results keyed by input hash, shared between sessions | `store` | Yes (Ghidra) | No | No |
+
+Rules for the modules:
+
+1. Each capability is its own Go package with its own tests. The core imports none of them. Each one registers its
+   injected tools, its portal pages and its database tables.
+2. A project names its capabilities in Nix. The module refuses a project whose capabilities lack a dependency in the
+   table above.
+3. An adapter is mostly data, set in Nix: the server command and env templates (`{workspace}`, `{session}`,
+   `{sidecar.<name>.socket}`), sidecar commands, unit discovery globs, and claim checks as declarative rules (tool
+   name, argument path, kind: `path` or `range`). Go code in an adapter is only for what data cannot say: a reducer,
+   or a unit discovery that must parse files.
+4. A new user of the gateway needs no Go change if the declarative adapter is enough. Example: a stdio MCP server that
+   holds global state gets `transport` and `workspace = scratch`, and nothing else.
+5. The portal shows only the pages of the capabilities a project uses.
+
+Where it can be reused in this lab (candidates, none planned yet):
+
+| Server | Today | Fit |
+|--------|-------|-----|
+| playwright (both browsers) | One browser, a fresh context per client (`--isolated`) | Not needed. It already isolates sessions. Use `transport` only if a session ever needs its own browser process or a kept profile. |
+| memory | One file per namespace (separate work) | Not needed while namespaces are fixed. `transport` with `workspace = scratch` would give per-session graphs if wanted. |
+| Any single-tenant stdio server added later | Shared by all clients | `transport`, plus `workspace` if it writes files. |
+
 ## 4. Architecture
 
 ```mermaid
@@ -975,7 +1014,8 @@ In nix-packages (generic, no lab values):
 |------|-----------------|
 | Package | `session-gateway/package.nix` (`buildGoModule`, one binary) |
 | NixOS module | `session-gateway/module.nix`, exported as `nixosModules.session-gateway` (like `nixosModules.balance`) |
-| Adapters | `session-gateway/adapter-rea`, `session-gateway/adapter-kicad` (Go packages in the same module) |
+| Capabilities | `session-gateway/cap/<name>` (`workspace`, `sidecars`, `relay`, `units`, `shared`, `store`, `cache`), one Go package each |
+| Adapters | Declarative in the module options. Go only for REA's reducer: `session-gateway/adapter/rea` |
 | README | `session-gateway/README.md` (usage). This file stays the design record. |
 | Checks | `session-gateway/checks.nix`: unit tests, a VM test with a local "GitHub" bare repo |
 
@@ -989,11 +1029,18 @@ services.session-gateway = {
   portalListen = "127.0.0.1:8102";
   trustedProxies = [ "192.0.2.1" ];
   projects.firmware = {
-    type = "rea";
+    capabilities = [ "workspace" "relay" "units" "shared" "store" "cache" ];
+    workspace = "git";
     repo = "git@github.com:example/firmware-re.git";
     maxSessions = 3;
     sessionTimeout = "30m";
     server = { command = lib.getExe pkgs.rea; env.GHIDRA_HEADLESS_MAXMEM = "1G"; };
+  };
+  # A plain single-tenant server: one process per session, a scratch dir, nothing else.
+  projects.example-tool = {
+    capabilities = [ "workspace" ];
+    workspace = "scratch";
+    server = { command = "/path/to/server"; args = [ "--data" "{workspace}" ]; };
   };
   git.relay = { mode = "pull"; remote = "http://192.0.2.12:8103"; keyFile = "/run/secrets/deploy-key-firmware"; };
   slice.memoryMax = "75%";
