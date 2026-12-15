@@ -1095,6 +1095,43 @@ and `kicad.nix` become thin wrappers that set `services.session-gateway.projects
 hardening and nftables. The existing option names under `homelab.mcp.rea` and `homelab.mcp.kicad` can stay as the lab's
 interface.
 
+## 14a. Projects as data: add a project from the portal (decided direction)
+
+Today each new REA or KiCad project needs a nix-config change: a port, an edge route, a deploy key in sops, and a
+deploy. The owner wants to add projects without that. So projects become data in the gateway, and Nix keeps only what
+is the same for every project.
+
+| What | Where it lives | Who changes it |
+|------|----------------|----------------|
+| Kinds of project (`rea`, `kicad`): capabilities, server command, sidecars, unit rules, default caps | Nix (module options, the declarative adapter of section 3) | Deploy |
+| Ports, edge route, router rules, slice size | Nix, one per VM, not per project | Deploy |
+| Each project: name, kind, repo URL, base branch, caps, samples quota | Gateway database, `projects` table | Portal "New project" |
+| Each project's deploy key | Relay state on the key-holding VM, made by the relay | Portal, then you add the public key on GitHub |
+
+How each part stops being per project:
+
+1. **One MCP address per VM.** The gateway routes by path: `/<project>/mcp` on one port. The edge has one prefix per
+   VM (`/rea/`, `/kicad/`), not one per project. Today's per-project ports go away.
+2. **Profiles by prefix.** The `rea` and `hw` profiles name the VM prefix, so a new project is in them at once.
+3. **Deploy keys made by the relay.** "New project" asks the relay for a key. The relay makes an ed25519 key in its
+   state folder (mode 0600, relay user only) and returns only the public key. The portal shows it with a link to the
+   repo's deploy key page and a "Check access" button, which runs `git ls-remote` through the relay. The private key
+   never leaves the key-holding VM and is never in the Nix store or in sops. The relay state folder is backed up
+   (encrypted backup, as today).
+4. **Nothing to deploy.** The gateway reads the projects table at start and on change. A new project is live when
+   "Check access" passes.
+5. **Nix projects still work.** `services.session-gateway.projects.<name>` stays for projects you want pinned in git.
+   They show in the portal as "Managed by Nix", read-only. A name may not be in both.
+6. **Remove a project.** Portal "Archive": refuses new sessions, ends live ones with a push, keeps the cache and samples
+   for the retention, then deletes them. The deploy key is deleted, and the portal reminds you to remove it on GitHub.
+
+Limits: a project kind that needs a new server or new tools is still a Nix change (a new kind), and so is a new VM.
+Adding another project of a kind that exists is not.
+
+Option, not default: a fine-grained GitHub token on the relay, so the relay can add the deploy key and create the repo
+itself (one click). This puts a token with repo admin rights on the key VM, so it is off unless the owner turns it on
+(open question 23).
+
 ## 15. REA and KiCad changes, mapped to files
 
 ### 15.1 REA
@@ -1208,4 +1245,5 @@ Tests: browser-free API tests, a check that every mutating route has CSRF defenc
 | 19 | Memory sizing: the REA VM has room for about a dozen Ghidra sessions at a 1G heap. Is a default cap of 3 per project right, with a global limit by memory? | Yes. |
 | 20 | Retention of session clones that stay `parked` (push failed): 24 h, 7 d, or never delete? | 7 d, then ask. |
 | 21 | Does the edge's agentgateway forward `?branch=` and keep GET streams? If not, drop option B. | Test in phase 1. |
+| 23 | Let the relay hold a GitHub token (repo admin) so "New project" also creates the repo and adds the deploy key? | No at first. Paste the public key by hand. |
 | 22 | The existing token-protected `samples/` and `shared/` URLs: remove at once or keep read-only for a transition? | Remove at phase 1, keep nothing writable. |

@@ -63,6 +63,7 @@ IDs: decisions PD01 to PD16, features PF01 to PF12, open questions PO1 to PO8.
 | PF10 | Samples and evidence | `store`, `cache` | Must for REA |
 | PF11 | Resources | `transport` | Should |
 | PF12 | Audit | `transport` | Must |
+| PF13 | New project and archive (session-gateway.md 14a) | `transport`, `relay` | Must |
 
 A page shows only when a project on the VM has its capability (session-gateway.md section 3, rule 5).
 
@@ -81,6 +82,7 @@ A page shows only when a project on the VM has its capability (session-gateway.m
 | PF09 | Each `agent/*` branch shows ahead and behind counts and a compare link, or the PR state if one exists. |
 | PF10 | Upload of a 1 GiB sample works through the edge. The sample shows its sha256. Delete needs the name typed and moves to trash. |
 | PF11 | Memory and CPU per project and for the slice, with 24 h of history. |
+| PF13 | "New project" with a kind, name and repo URL shows a public deploy key. After the key is added on GitHub, "Check access" passes and an agent can connect to `/<vm>/<project>/mcp` with no deploy. A project from Nix shows "Managed by Nix" and has no edit or archive actions. |
 | PF12 | Every owner action shows in the audit with who, what, target and result. Filter by project, actor and action. |
 
 ## 4. Personas and situations
@@ -138,6 +140,7 @@ All paths start with the VM: `/<vm>`. The API path is the same under `/api/v1/<v
 | `/<vm>/sessions/<id>` | Session details |
 | `/<vm>/projects` | Projects |
 | `/<vm>/projects/<p>` | Project details (caps, capabilities, health) |
+| `/<vm>/projects/new` | New project |
 | `/<vm>/units?project=<p>` | Units |
 | `/<vm>/changes` | Changes and conflicts |
 | `/<vm>/branches?project=<p>` | Branches |
@@ -398,6 +401,24 @@ flowchart LR
   D -->|"Yes"| E["Link to existing sample"]
   D -->|"No"| F["Tags and notes"] --> G["Build cache"] --> H["Cache: built"]
 ```
+
+### f. Add a project without a deploy (PF13)
+
+```mermaid
+flowchart LR
+  A["Projects: New project"] --> B["Kind, name, repo URL, base branch"]
+  B --> C["Relay makes a deploy key"]
+  C --> D["Portal shows the public key and a link to GitHub"]
+  D --> E["Owner adds it on GitHub"]
+  E --> F["Check access"]
+  F -->|"ok"| G["Project live at /vm/project/mcp"]
+  F -->|"refused"| D
+```
+
+| Measure | Target |
+|---|---|
+| Steps outside the portal | 1 (paste the key on GitHub) |
+| Deploys needed | 0 |
 
 ## 8. Design map and checks
 
