@@ -123,6 +123,7 @@ two users, not special cases.
 | `shared` | Shared-state owners, `request_change`, stale marks, an optional reducer | `units` | Reducer | Owners only | No |
 | `store` | Content-addressed samples and assets, read-only views per project | `transport` | Yes | Optional (datasheets, STEP) | Optional |
 | `cache` | Results keyed by input hash, shared between sessions | `store` | Yes (Ghidra) | No | No |
+| `view` | A view in the portal: `vnc` (embed a display) or `render` (images per commit, 12.6) | `transport`, `relay` for `render` | No | `render` | `vnc` for a display |
 
 Rules for the modules:
 
@@ -961,6 +962,28 @@ The owner wants one place to see all MCP endpoints. The portal shows them, but i
    other VMs. Control there would need keys or a remote shell from the portal, which this design avoids. A restart is
    still a deploy or `systemctl` on that VM.
 5. Endpoints that the gateway runs show their sessions too, with a link to the Sessions page.
+
+### 12.6 Views: live desktops and renders
+
+The portal replaces the lab's separate browsers page. Two kinds of view, one per need:
+
+| Kind | Used by | What the owner sees | How |
+|------|---------|---------------------|-----|
+| `vnc` | playwright-chromium, playwright-firefox | The live display, to watch an agent or solve a challenge | The portal page embeds the existing noVNC view through the edge, behind the same SSO. The view services stay on their VM. |
+| `render` | KiCad | Per session or unit: schematic sheets and board images at the last commit, with a diff to the default branch | A `render` command in the adapter (`kicad-cli sch export svg`, `pcb export svg` or `pcb render`). It runs after each WIP push, in the session's slice. Images are cached by commit id. |
+
+No live desktop for REA or KiCad:
+
+1. KiCad: a GUI per session costs about as much memory as the session. It also writes the same files the agent
+   edits, and the agent's next save would undo the owner's change. Renders show the state. Edits by the owner go
+   through git on a workstation, or a change request.
+2. REA: Ghidra opens a project for one writer, and the session holds it. A GUI on the VM that runs hostile samples also
+   adds attack surface. The evidence and notes pages show what the agent found. For a deep look, the owner downloads
+   the sample and the session's evidence and uses Ghidra on a workstation.
+3. The other endpoints (fetch, searxng, docs servers) have no display. Their view is the Endpoints row.
+
+`view` is a capability like the others in section 3. A project or endpoint names its kind. The Endpoints page shows a
+view link where one exists.
 
 ## 13. Security
 
