@@ -1070,8 +1070,7 @@ services.session-gateway = {
   portalListen = "127.0.0.1:8102";
   trustedProxies = [ "192.0.2.1" ];
   projects.firmware = {
-    capabilities = [ "workspace" "relay" "units" "shared" "store" "cache" ];
-    workspace = "git";
+    kind = "rea";  # capabilities, server and caps come from kinds.rea (14b)
     repo = "git@github.com:example/firmware-re.git";
     maxSessions = 3;
     sessionTimeout = "30m";
@@ -1131,6 +1130,61 @@ Adding another project of a kind that exists is not.
 Option, not default: a fine-grained GitHub token on the relay, so the relay can add the deploy key and create the repo
 itself (one click). This puts a token with repo admin rights on the key VM, so it is off unless the owner turns it on
 (open question 23).
+
+## 14b. Add a multi-session endpoint
+
+Any MCP server that needs a process or a workspace per session can sit behind the gateway. It is a new **kind**. A kind
+is a few lines of Nix and no Go code, unless it needs a reducer (section 3, rule 3).
+
+### Steps
+
+1. Package the server in nix-packages (as any MCP server today).
+2. Declare the kind on the VM that should run it:
+
+```nix
+services.session-gateway.kinds.example-cad = {
+  capabilities = [ "workspace" "sidecars" "view" ];
+  workspace = "scratch";                 # or "git", or "none"
+  server = {
+    command = lib.getExe pkgs.example-cad-mcp;
+    args = [ "--project-dir" "{workspace}" "--engine" "{sidecar.engine.socket}" ];
+    env.HOME = "{workspace}";
+  };
+  sidecars.engine.command = [ (lib.getExe' pkgs.example-cad "engine") "--socket" "{sidecar.engine.socket}" ];
+  view = { kind = "render"; command = [ "example-cad" "export" "--svg" "{workspace}" ]; };
+  caps = { maxSessions = 4; memoryPerSession = "1G"; idleTimeout = "30m"; };
+  # One endpoint with no projects: clients connect to /<vm>/example-cad/mcp.
+  # Set projects = true to have projects of this kind, added from the portal (14a).
+  projects = false;
+};
+```
+
+3. Deploy once. After that, projects of the kind (if it has them) are added from the portal.
+
+### What a kind gets without more work
+
+| Part | From |
+|------|------|
+| MCP address `/<vm>/<kind>/mcp`, or `/<vm>/<project>/mcp` for projects | Gateway routing (14a). The edge already forwards the VM prefix. |
+| One process and workspace per session, idle end, caps, eviction | `transport`, `workspace` |
+| Session table, details, tool calls, end and restart | Portal Sessions pages |
+| Endpoint row, probe, metrics | The probe and the Endpoints page read every route, so the kind shows without a change |
+| Token profiles | The VM prefix profile covers it. A kind can name its own profile (`profile = "cad";`) to split it out. |
+| View in the portal | `view` capability |
+| Branches, claims, samples | Only if the kind turns on `relay`, `units`, `store` |
+
+### Contract a server must meet
+
+1. Speaks MCP over stdio, or over HTTP on a port or socket the gateway passes in (`{port}`, `{socket}`).
+2. Keeps its state under the paths the gateway passes in. Nothing it needs is shared between sessions unless read-only.
+3. Starts in under the gateway's start timeout (default 60 s) or declares a longer one.
+4. Exits on SIGTERM. The gateway kills it after 10 s.
+
+A server that already isolates sessions itself (like the playwright servers with `--isolated`) does not need the
+gateway. It stays a plain endpoint.
+
+A module test template (`checks.session-gateway-kind`) starts two sessions of a kind and checks that they do not see
+each other's workspace. A new kind adds one line to run it.
 
 ## 15. REA and KiCad changes, mapped to files
 
