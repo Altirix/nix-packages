@@ -135,7 +135,7 @@ flowchart LR
   subgraph keyvm["Key-holding VM (sync user, deploy keys)"]
     relay["git relay"] --> gate["push gate<br/>no main, no force, no delete"]
   end
-  mgr <-->|"local, or relay pulls over the API"| relay
+  mgr <-->|"relay pulls over the API"| relay
   gate -->|"ssh, deploy key"| gh["GitHub: project repo<br/>branches, pull requests"]
   gh -->|"fetch main"| relay
 ```
@@ -203,13 +203,13 @@ Joining an existing branch:
 
 One live writer per branch avoids races inside one clone. It matches how claims work (section 9).
 
-### 5.3 Workspace: clone with alternates, not a shared worktree
+### 5.3 Workspace: clone with alternates, not a shared worktree (decided)
 
 The owner asked for git worktrees. A real `git worktree` shares one object store, one `refs/` and one `config` with its
 cache. KiCad MCP Pro has `shell_run` and `file_write`, and REA runs samples as the project user. One compromised or
 careless session could then rewrite refs, hooks or objects for every other session.
 
-Recommendation: each session gets its own clone made with `git clone --shared`-style alternates:
+Decision (owner): each session gets its own clone made with `git clone --shared`-style alternates:
 
 | Choice | Worktree | Clone with alternates (recommended) |
 |--------|----------|-------------------------------------|
@@ -439,14 +439,23 @@ Gate checks, in this order, for every ref update:
 The gate can only reject what it can see. Steps 3 and 4 close the "session A pushes into branch B" and "board 1 session
 edits board 2" holes at the one place every commit must pass.
 
-### 8.4 Two deployment shapes
+### 8.4 One relay shape: pull
 
 The REA VM has no egress, no keys, and a root that may be lost. KiCad's VM has keys and may reach GitHub.
+Both use the same pull relay. Only the relay's `remote` differs. (Decided by the owner.)
 
-| Shape | Used by | Flow |
-|-------|---------|------|
-| Local relay | KiCad | Gateway, relay, gate and key are on one VM. The relay is a local process. |
-| Pull relay | REA | The relay runs on the key-holding VM. It opens connections to the REA gateway's git endpoint (read-write to the cache only, no shell). The REA VM never dials out. |
+| Used by | Relay runs on | Relay pulls from |
+|---------|---------------|------------------|
+| REA | The key-holding VM | The REA gateway's git endpoint, over one router rule |
+| KiCad | The KiCad VM (it holds the keys) | The KiCad gateway's git endpoint, over loopback |
+
+Why one shape:
+
+1. One code path for git, events, checks and acks. Fewer bugs, one set of tests.
+2. The gateway never holds or reads a deploy key, on either VM. The relay is a separate user.
+3. The keys can later move off the KiCad VM to a dedicated key VM. Change `remote` from loopback to the VM address.
+
+Cost: a long-poll per project and one extra local listener on the KiCad VM. The delay is small (seconds).
 
 Pull relay details:
 
@@ -458,8 +467,8 @@ Pull relay details:
 5. It also pushes the project's default branch from GitHub into the REA cache, so new sessions start from current main.
 
 Router impact: one new inbound rule from the key-holding VM to the REA VM on one port. The current rule "REA opens
-nothing" stays true. Compare the alternative, a push from the REA VM to the key VM: it works, but it opens a connection
-from a box that runs hostile samples. The pull shape is recommended. It is an owner decision (open questions).
+nothing" stays true. The alternative, a push from the REA VM to the key VM, opens a connection from a box that runs
+hostile samples. The owner chose pull.
 
 ### 8.5 Branch naming
 
@@ -1022,7 +1031,7 @@ session ends, so that unit goes away.
 
 | File | Change |
 |------|--------|
-| `modules/services/mcp/servers/kicad.nix` (nix-config) | The per-project `mcp-kicad-<p>` and `kicad-api-<p>` services (shared board) become the adapter's per-session units. The sync user, the sockets and the gate stay and become the relay (local). Sockets become per session. |
+| `modules/services/mcp/servers/kicad.nix` (nix-config) | The per-project `mcp-kicad-<p>` and `kicad-api-<p>` services (shared board) become the adapter's per-session units. The sync user, the sockets and the gate stay and become the relay (pull over loopback). Sockets become per session. |
 | `modules/services/mcp/scripts/kicad-push-gate.sh` (nix-config) | Add branch and path checks and the blob policy (8.3). Same `pre-receive` shape. |
 | `modules/services/mcp/config/kicad-gitignore` (nix-config) | Add scratch and generated files. |
 | `kicad/kicad-mcp-pro-headless.patch` (nix-packages) | The "one selected board per project" logic stays. Each session has its own project process, so it is now one board per session. The patch needs a way to refuse boards outside the claim (env var with allowed paths) as a second layer. |
@@ -1066,7 +1075,7 @@ Tests:
 
 Delivers:
 
-1. KiCad adapter: per-session MCP Pro and headless KiCad, per-session socket, local relay.
+1. KiCad adapter: per-session MCP Pro and headless KiCad, per-session socket, pull relay over loopback.
 2. The runner with dynamic read-only mounts for unclaimed files.
 3. Board and library and rules units, claim enforcement in three layers.
 4. Interface files, `request_change`, stale notices, `interface_sync`, `interface_check`, `unit_submit`.
@@ -1090,9 +1099,9 @@ Tests: browser-free API tests, a check that every mutating route has CSRF defenc
 
 | # | Question | Recommendation |
 |---|----------|----------------|
-| 1 | Pull relay (new router rule from the key VM to the REA VM) or push relay (REA VM dials out to one port)? | Pull. Keeps "REA opens nothing". |
+| 1 | Pull relay or push relay? | Decided: pull, for REA and KiCad (8.4). |
 | 2 | Is one live writer per branch right, with a derived branch for a second writer? | Yes. |
-| 3 | Clone with alternates instead of real worktrees. Accept? | Yes, for isolation. |
+| 3 | Clone with alternates instead of real worktrees? | Decided: clones (5.3). |
 | 4 | Default branch name for sessions: `agent/<client>-<id>`. Is the prefix fine, and should the gate allow only `agent/*`? | Yes. |
 | 5 | Pull requests: compare link only, the Actions template, or a token held by the relay? | Actions template. |
 | 6 | Who is lead: always the owner in the portal, or may an agent be promoted? | Both, promotion only in the portal. |
@@ -1107,7 +1116,7 @@ Tests: browser-free API tests, a check that every mutating route has CSRF defenc
 | 15 | Blob policy size limit in the gate (1 MiB)? Does any legitimate commit exceed it (for example a large KiCad board or a render)? | Raise per project if needed. |
 | 16 | One portal site for both VMs (paths `/rea/` and `/kicad/`) or one site per VM? | One site. Edge routes by path. |
 | 17 | Per-client caps (by token name), not only per project? | Add in phase 3. |
-| 18 | Go as the language: acceptable as a new language in nix-packages? | Yes. |
+| 18 | Go as a new language in nix-packages? | Decided: Go. |
 | 19 | Memory sizing: the REA VM has room for about a dozen Ghidra sessions at a 1G heap. Is a default cap of 3 per project right, with a global limit by memory? | Yes. |
 | 20 | Retention of session clones that stay `parked` (push failed): 24 h, 7 d, or never delete? | 7 d, then ask. |
 | 21 | Does the edge's agentgateway forward `?branch=` and keep GET streams? If not, drop option B. | Test in phase 1. |
