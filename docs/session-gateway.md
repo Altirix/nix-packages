@@ -1069,26 +1069,28 @@ services.session-gateway = {
   mcpListen = "127.0.0.1:8101";
   portalListen = "127.0.0.1:8102";
   trustedProxies = [ "192.0.2.1" ];
-  projects.firmware = {
-    kind = "rea";  # capabilities, server and caps come from kinds.rea (14b)
-    repo = "git@github.com:example/firmware-re.git";
-    maxSessions = 3;
-    sessionTimeout = "30m";
+  kinds.rea = {
+    capabilities = [ "workspace" "relay" "units" "shared" "store" "cache" ];
+    workspace = "git";
+    projects = true;
     server = { command = lib.getExe pkgs.rea; env.GHIDRA_HEADLESS_MAXMEM = "1G"; };
+    caps = { maxSessions = 3; idleTimeout = "30m"; };
   };
-  # A plain single-tenant server: one process per session, a scratch dir, nothing else.
-  projects.example-tool = {
+  # A plain single-tenant server: one process per session, a scratch dir, nothing else (14b).
+  kinds.example-tool = {
     capabilities = [ "workspace" ];
     workspace = "scratch";
     server = { command = "/path/to/server"; args = [ "--data" "{workspace}" ]; };
   };
-  git.relay = { mode = "pull"; remote = "http://192.0.2.12:8103"; keyFile = "/run/secrets/deploy-key-firmware"; };
+  # Optional: a project pinned in Nix. Others are added in the portal (14a).
+  projects.firmware = { kind = "rea"; repo = "git@github.com:example/firmware-re.git"; };
+  git.relay = { mode = "pull"; remote = "http://192.0.2.12:8103"; };  # deploy keys: relay state (14a)
   slice.memoryMax = "75%";
   samples = { maxUploadSize = "1G"; quotaPerProject = "50G"; };
 };
 ```
 
-In nix-config (lab wiring): the project list, ports, router rules, edge sites (`mcp` stays token-checked; a new `sso`
+In nix-config (lab wiring): the kinds, ports, router rules, edge sites (`mcp` stays token-checked; a new `sso`
 site for the portal), key secrets, the REA VM volume, the snapshot reset steps. `modules/services/mcp/servers/rea.nix`
 and `kicad.nix` become thin wrappers that set `services.session-gateway.projects.*` and keep the VM-specific
 hardening and nftables. The existing option names under `homelab.mcp.rea` and `homelab.mcp.kicad` can stay as the lab's
