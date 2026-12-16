@@ -40,6 +40,7 @@ import time
 from pathlib import Path
 
 import httpx
+import regex
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.server.mcpserver import MCPServer
@@ -65,6 +66,7 @@ RESULT_MAX = 32768  # bytes of one agent tool result
 MAX_LIST = 500  # entries one list_dir shows
 MAX_HITS = 100  # lines one grep returns
 GREP_LINE = 1000  # characters of a line grep matches against, so one huge line cannot stall a pattern
+GREP_SECONDS = 20  # time of one grep's matching; the regex module can stop a slow pattern, re cannot
 MAX_TASKS = 8  # tasks in one agents call
 PATCH_MAX = 65536  # bytes of a proposed patch
 RETRY = {408, 429, 500, 502, 503, 504}  # gateway statuses after which the next fallback model is tried
@@ -410,13 +412,13 @@ class Route:
             at = self.at
             model = self.models[at]
             try:
-                result = await chat({**payload, "model": model})
+                message, tin, tout = await chat({**payload, "model": model})
             except DelegateError as e:
                 if not e.retry or at + 1 >= len(self.models):
                     raise
                 self.at = max(self.at, at + 1)
                 continue
-            return result
+            return message, tin, tout, model
 
 
 def text_of(message):
@@ -479,9 +481,10 @@ async def complete(route, prompt, files, max_tokens):
         {"role": "user", "content": f"{prompt}\n\n{body}" if body else prompt}]}
     if max_tokens:
         payload["max_tokens"] = max_tokens
-    message, tin, tout = await route.chat(payload)
+    message, tin, tout, model = await route.chat(payload)
     answer = text_of(message)
-    if answer:
+    if answer and model == route.first:
+        # A fallback's answer is not kept under the first model's key, so a hit never shows the wrong model.
         cache_put(key, {"answer": answer})
     return answer, tin, tout, False
 
@@ -688,7 +691,11 @@ def narsil_index():
     if not command:
         return None
     if _narsil is None:
-        _narsil = Narsil(shlex.split(command), roots()[0])
+        try:
+            argv = shlex.split(command)
+        except ValueError:
+            raise DelegateError("DELEGATE_NARSIL_COMMAND is not a valid command line") from None
+        _narsil = Narsil(argv, roots()[0])
     return _narsil
 
 
@@ -785,8 +792,8 @@ class Workspace:
         if len(pattern) > 500:
             return "error: pattern is longer than 500 characters"
         try:
-            rx = re.compile(pattern)
-        except re.error as e:
+            rx = regex.compile(pattern)
+        except regex.error as e:
             return f"error: bad pattern ({e})"
         base, err = self.place(path)
         if base is None:
@@ -802,7 +809,7 @@ class Workspace:
                 seen += len(filenames) + len(dirnames)
                 if seen > MAX_WALK:
                     break
-        hits = []
+        hits, stop = [], time.monotonic() + GREP_SECONDS
         for cand in todo:
             real, _ = vet(cand, self.rts)
             if real is None:
@@ -811,7 +818,11 @@ class Workspace:
             if text is None:
                 continue
             for n, line in enumerate(text.splitlines(), 1):
-                if rx.search(line[:GREP_LINE]):
+                try:
+                    found = rx.search(line[:GREP_LINE], timeout=max(0.001, stop - time.monotonic()))
+                except TimeoutError:
+                    return "\n".join(hits + [f"... stopped after {GREP_SECONDS} s; use a simpler pattern"])
+                if found:
                     hits.append(f"{self.shown(cand)}:{n}: {line[:300]}")
                     if len(hits) >= MAX_HITS:
                         return "\n".join(hits) + f"\n... stopped at {MAX_HITS} matches; narrow the search"
@@ -927,7 +938,7 @@ async def run_agent(task, route, max_steps, edits):
     totals = {"in": 0, "out": 0, "turns": 0}
 
     async def turn(tool_choice):
-        message, a, b = await route.chat({"messages": messages, "tools": tools, "tool_choice": tool_choice})
+        message, a, b, _ = await route.chat({"messages": messages, "tools": tools, "tool_choice": tool_choice})
         totals["in"] = None if a is None or totals["in"] is None else totals["in"] + a
         totals["out"] = None if b is None or totals["out"] is None else totals["out"] + b
         totals["turns"] += 1
@@ -981,6 +992,8 @@ async def agents(tasks: list[str], model: str | None = None, private: bool = Fal
             return await run_agent(task, route_for(model, private), max_steps, edits)
         except DelegateError as e:
             return f"error: {e}"
+        except Exception as e:  # noqa: BLE001 - one task's failure must not lose the others' results
+            return f"error: the task failed ({type(e).__name__})"
 
     results = await asyncio.gather(*(one(t) for t in tasks))
     return "\n\n".join(f"## Task {i}: {t[:80]}\n\n{r}" for i, (t, r) in enumerate(zip(tasks, results, strict=True), 1))

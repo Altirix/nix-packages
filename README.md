@@ -113,7 +113,7 @@ not follow directory symlinks and stops after 500 matches. A glob that reaches o
 file that grows while it is read is still capped.
 
 The `agent` tool gives the model three tools: `list_dir`, `grep` (a Python regular expression, with an optional file
-name glob) and `read_file` (with a line range). They cannot write. They use the same rules as `ask`: the roots, the
+name glob and a 20 second limit) and `read_file` (with a line range). They cannot write. They use the same rules as `ask`: the roots, the
 secret names and directories, the key file and the size limits. `list_dir` and `grep` hide the files that `read_file`
 would refuse, so a search does not show a secret's contents. `DELEGATE_MAX_TOTAL_BYTES` is the budget of all tool
 results in one call, and one result is cut at 32 KiB. At the step limit the model must answer with what it found. The
@@ -125,7 +125,7 @@ model decides what to read, so use `private=true` when the project holds code th
 | Code index | With `DELEGATE_NARSIL_COMMAND`, the model also has `find_symbols`, `get_symbol_definition`, `find_references` and `impact_of`. narsil-mcp starts once, at the first `agent` call, and indexes the first root. It reads files itself, so lines that name a refused file are dropped, and a definition from a refused file is withheld. The first index takes a while; until then the tools tell the model to use `grep`. |
 | Citation check | Every `path:line` in an answer is checked: the file must be one the server may read and must hold that line. Bad ones are listed after the answer. |
 | Fallbacks | A call stays on the model it fell back to, so an agent does not ask a rate-limited model at every turn. The answer shows the models tried, for example `free/a -> free/b`. |
-| Answer cache | `ask` and `map_files` answers are kept in `$XDG_CACHE_HOME/delegate-mcp` (mode 600). The key holds the model, the prompt and the file contents, so a changed file is asked again. File contents are not stored, but answers can quote them. `agent` is not cached. |
+| Answer cache | `ask` and `map_files` answers are kept in `$XDG_CACHE_HOME/delegate-mcp` (mode 600). The key holds the model, the prompt and the file contents, so a changed file is asked again. Only answers from the chosen model are kept, not a fallback's. File contents are not stored, but answers can quote them. `agent` is not cached. |
 
 Files over a size limit are skipped. Every refusal and skip is listed at the end of the answer. Gateway errors come
 back as a tool error with the HTTP status and a short body. The key is never logged or put in a message.
