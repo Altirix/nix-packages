@@ -72,7 +72,8 @@ run it on the computer where the agent works, with the project directory as its 
 | `list_models()` | The gateway's models. Private ones are marked. |
 | `ask(prompt, paths=[], model=None, private=False, max_tokens=None)` | One task, with the files (or globs like `src/**/*.py`) it needs. |
 | `map_files(prompt, paths, model=None, private=False)` | The same task on each file, in parallel. One answer per file. |
-| `agent(task, model=None, private=False, max_steps=None)` | The model finds the files itself, with read-only tools. For tasks where you cannot name the files. |
+| `agent(task, model=None, private=False, max_steps=None, edits=False)` | The model finds the files itself, with read-only tools. For tasks where you cannot name the files. `edits=true` lets it propose a patch. |
+| `agents(tasks, model=None, private=False, max_steps=None, edits=False)` | Up to 8 `agent` tasks in parallel. One result per task. |
 
 Settings are environment variables:
 
@@ -89,6 +90,11 @@ Settings are environment variables:
 | `DELEGATE_TIMEOUT` | Seconds for a whole gateway request, also when the gateway sends its answer slowly. Default 300. |
 | `DELEGATE_CONCURRENCY` | Parallel gateway requests. Default 4. Read once, at the first request. |
 | `DELEGATE_AGENT_MAX_STEPS` | Most model turns in one `agent` call. Default 20. A caller's `max_steps` can only be lower. |
+| `DELEGATE_AGENT_TIMEOUT` | Seconds for a whole `agent` call. Default 900. |
+| `DELEGATE_FALLBACK_MODELS` | Comma list of models to try in order when the chosen one gives HTTP 408, 429 or 5xx, or does not answer. A `private=true` call falls back only to the other private models. |
+| `DELEGATE_CACHE` | `0` turns off the answer cache of `ask` and `map_files`. Default on. |
+| `DELEGATE_CACHE_TTL` | Seconds a cached answer is used. Default 604800 (7 days). |
+| `DELEGATE_NARSIL_COMMAND` | Command of a narsil-mcp code index, for example `narsil-mcp --git --call-graph`. Gives `agent` symbol tools. Default: none. |
 
 What the server never reads:
 
@@ -112,6 +118,14 @@ secret names and directories, the key file and the size limits. `list_dir` and `
 would refuse, so a search does not show a secret's contents. `DELEGATE_MAX_TOTAL_BYTES` is the budget of all tool
 results in one call, and one result is cut at 32 KiB. At the step limit the model must answer with what it found. The
 model decides what to read, so use `private=true` when the project holds code that must not reach a hosted model.
+
+| Feature | What it does |
+| --- | --- |
+| Patch proposals | With `edits=true` the model also has `propose_edit(path, old, new)`. `old` must occur once in the file. The edits come back as a unified diff after the answer. Nothing is written to disk. Files `read_file` refuses cannot be edited. |
+| Code index | With `DELEGATE_NARSIL_COMMAND`, the model also has `find_symbols`, `get_symbol_definition`, `find_references` and `impact_of`. narsil-mcp starts once, at the first `agent` call, and indexes the first root. It reads files itself, so lines that name a refused file are dropped, and a definition from a refused file is withheld. The first index takes a while; until then the tools tell the model to use `grep`. |
+| Citation check | Every `path:line` in an answer is checked: the file must be one the server may read and must hold that line. Bad ones are listed after the answer. |
+| Fallbacks | A call stays on the model it fell back to, so an agent does not ask a rate-limited model at every turn. The answer shows the models tried, for example `free/a -> free/b`. |
+| Answer cache | `ask` and `map_files` answers are kept in `$XDG_CACHE_HOME/delegate-mcp` (mode 600). The key holds the model, the prompt and the file contents, so a changed file is asked again. File contents are not stored, but answers can quote them. `agent` is not cached. |
 
 Files over a size limit are skipped. Every refusal and skip is listed at the end of the answer. Gateway errors come
 back as a tool error with the HTTP status and a short body. The key is never logged or put in a message.

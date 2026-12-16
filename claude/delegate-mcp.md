@@ -28,6 +28,13 @@ Read the delegate-mcp section of `README.md` first. This file has what a new ses
 | Last turn uses `tool_choice: none` and keeps `tools` | Some backends refuse a history with tool calls when the request has no tools. |
 | grep matches only the first 1000 characters of a line | Bounds the cost of a bad pattern on a minified file. It does not stop all slow patterns. |
 | No forge-style repair of malformed calls | Put a repair proxy (for example forge) in front of weak local models, at the gateway. |
+| Fallbacks in the server, not the gateway | Works with any OpenAI-compatible gateway. A `Route` stays on the model it reached. |
+| Cache in the server | Bifrost's semantic cache needs a vector store. A content hash key is exact and needs nothing. |
+| narsil as a long-lived child, started lazily | Indexing takes seconds to minutes, so one index serves every `agent` call. The child gets no `DELEGATE_` variable. |
+| narsil results filtered by backticked paths | narsil indexes secret-named code files (seen: `credentials.py`). Its output puts paths in backticks. A `**File**` header on a refused file withholds the whole result. |
+| Index tool arguments filtered to the schema | The model cannot set `repo` or other narsil arguments. |
+| Patches as diffs, never written | The orchestrator reviews and applies them. No write access for weak models. |
+| `asyncio.timeout` around the whole agent loop | `DELEGATE_TIMEOUT` is per request; 20 turns of it is too long. |
 
 ## How to test again
 
@@ -51,4 +58,6 @@ New files must be known to git (`git add -N`) before nix sees them.
 | `/etc/*` gives a count only, link loop with `src/**/*.txt` is quick, growing file capped, dripping gateway times out | Proven |
 | `DELEGATE_ROOTS=":"` | Clear error |
 | `agent`: secrets hidden in `list_dir` and `grep`, `.env`, `.ssh/`, `../` and link escapes, binary, bad JSON, unknown tool, bad regex, wrong arguments, step limit, `private=true` | Proven against a fake gateway that sends scripted tool calls |
+| Fallback on 429, cache hit and file change, citation check (IP:port and URLs ignored), agent timeout, `propose_edit` (not found, ambiguous, secret file), `agents` in parallel and with no task | Proven against a scripted fake gateway |
+| narsil tools against the real narsil-mcp 1.9.0: `repo` argument dropped, `credentials.py` definition withheld, its reference lines dropped | Proven |
 | Real gateway (Bifrost) and real models with tool calling | Not tested |
