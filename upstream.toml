@@ -41,6 +41,11 @@ npm = "mcp-searxng"
 bump = "nix-update"
 lockfile = "ihor-sokoliuk/mcp-searxng"
 
+[narsil-mcp]
+github-release = "postrv/narsil-mcp"
+tag-regex = "v(.+)"
+bump = "nix-update"
+
 [paperless-mcp]
 npm = "@baruchiro/paperless-mcp"
 bump = "nix-update"
