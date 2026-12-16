@@ -17,6 +17,7 @@ rec {
   inherit (rea) ghidra;
 
   # MCP servers nixpkgs lacks, and the gateway that serves stdio ones over HTTP.
+  delegate-mcp = callPackage ./mcp/delegate-mcp.nix { };
   digikey-mcp = callPackage ./mcp/digikey-mcp.nix { };
   fdfdb = callPackage ./mcp/fdfdb.nix { };
   jlcpcb-mcp = callPackage ./mcp/jlcpcb-mcp.nix { };
