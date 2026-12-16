@@ -28,10 +28,11 @@ EDITS = [
     ("families",
      r'(BINARY_ARCHITECTURES = \[[^\]]*"hexagon",\s*"xtensa")(,\s*"8051"\s*\])',
      r'\1, "arc"\2', 1),
-    # ELF only: kept out of the Mach-O and PE target schemas, like xtensa.
+    # ELF only: kept out of the Mach-O and PE target schemas. Since 7.1.0 xtensa is excluded through
+    # ELF_METADATA_ARCHITECTURES (it has .xtensa.info parsing), so arc goes in the list itself, before its end.
     ("header exclusions",
-     r'("hexagon",\s*"xtensa",)(\s*"arm64_32"\s*\])',
-     r'\1 "arc",\2', 1),
+     r'(HEADER_ARCHITECTURE_EXCLUSIONS = \[[^\]]*"arm64_32")(\s*\])',
+     r'\1, "arc"\2', 1),
     # Providers: Ghidra takes it, Hopper and Kuna (null) and IDA decline it.
     ("ghidra lane", r'(\bxtensa: true\b)', r'\1, arc: true', 1),
     ("hopper and kuna", r'(\bxtensa: null\b)', r'\1, arc: null', 2),
