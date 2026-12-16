@@ -13,7 +13,7 @@ flake.nix       packages.x86_64-linux.*, nixosModules.balance, and checks: every
 packages.nix    every package and what it's built with
 kicad/          kicad-master, kicad-mcp-pro (+ its Python set, kicad-python), kicad-routing-tools
 rea/            rea, rea-static, ghidra (12.2 with ARCompact)
-mcp/            digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, paperless-mcp, supergateway
+mcp/            delegate-mcp, digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, paperless-mcp, supergateway
 web/            agentgateway
 balance/        balance-server, balance-web, the NixOS module services.balance, its checks and VM test (README.md)
 checks/         the lint check: deadnix, statix, shellcheck, ruff, actionlint, doc links
@@ -59,6 +59,53 @@ Then, in a host:
 By default, Postgres, the attachment folder, and Caddy with its certificate are on the host. Each secret option takes
 a file path, never a value. [balance/README.md](balance/README.md) has all options. The settings of the lab are in
 nix-config (`modules/services/balance`).
+
+## delegate-mcp
+
+`delegate-mcp` is a local MCP server for a coding agent (Claude Code, Codex, OpenCode). The agent hands bulk reading to
+cheaper models behind an OpenAI-compatible gateway such as LiteLLM. The server reads the files itself, on the machine
+it runs on, so the files do not use the agent's tokens. Only a short answer comes back. It has no values of the lab:
+run it on the computer where the agent works, with the project directory as its working directory.
+
+| Tool | Use |
+| --- | --- |
+| `list_models()` | The gateway's models. Private ones are marked. |
+| `ask(prompt, paths=[], model=None, private=False, max_tokens=None)` | One task, with the files (or globs like `src/**/*.py`) it needs. |
+| `map_files(prompt, paths, model=None, private=False)` | The same task on each file, in parallel. One answer per file. |
+
+Settings are environment variables:
+
+| Variable | Meaning |
+| --- | --- |
+| `DELEGATE_BASE_URL` | Gateway base, for example `https://llm.example.com/v1`. Required. |
+| `DELEGATE_API_KEY_FILE` | File with the key. Read at every call, so a new key works at once. Preferred. |
+| `DELEGATE_API_KEY` | The key itself, when there is no file. |
+| `DELEGATE_DEFAULT_MODEL` | Model used when the caller names none. |
+| `DELEGATE_PRIVATE_MODELS` | Comma list of local models. `private=true` calls may use only these, and fail if the list is empty. |
+| `DELEGATE_ROOTS` | Colon list of directories files may come from. Default: the working directory. A list with no directory (`:`) is an error. |
+| `DELEGATE_MAX_FILE_BYTES` | Largest file. Default 524288. |
+| `DELEGATE_MAX_TOTAL_BYTES` | Most bytes in one call. Default 2097152. |
+| `DELEGATE_TIMEOUT` | Seconds for a whole gateway request, also when the gateway sends its answer slowly. Default 300. |
+| `DELEGATE_CONCURRENCY` | Parallel gateway requests. Default 4. Read once, at the first request. |
+
+What the server never reads:
+
+| File | Why |
+| --- | --- |
+| Outside the roots | Paths and globs are resolved with `realpath`, so a symlink out of the roots is refused. The file is checked again after it is opened. |
+| The key file (`DELEGATE_API_KEY_FILE`) | Refused by real path, and by name when the name is on this list. |
+| Names: `*.env`, `.env*`, `.envrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.netrc`, `.git-credentials`, `.vault-pass*`, `id_*`, `secret*`, `secrets*`, `credentials*`, `*-key`, `*_key`, `*.key` | Likely secrets. `secrets*.yaml` is refused too, even when sops encrypted. |
+| Names: `*.kdbx`, `*.jks`, `*.keystore`, `*.p8`, `*.p12`, `*.pfx`, `*.pem`, `*.ppk`, `*.tfstate`, `*.tfstate.*`, `*.tfvars` | Keys, key stores and Terraform state. |
+| Anything under `.aws/`, `.kube/`, `.docker/`, `.gnupg/`, `.ssh/`, `.git/`, `.password-store/`, `.config/gh/` | Likely secrets. |
+| Binary files | A NUL byte in the first 8 KiB. |
+
+Globs: `*` and `?` do not match a leading dot, and `**` does not enter dot directories (like the shell). The walk does
+not follow directory symlinks and stops after 500 matches. A glob that reaches outside the roots reports only a count
+("N matches outside the allowed roots"), never names. A file is read at most up to the size limit plus one byte, so a
+file that grows while it is read is still capped.
+
+Files over a size limit are skipped. Every refusal and skip is listed at the end of the answer. Gateway errors come
+back as a tool error with the HTTP status and a short body. The key is never logged or put in a message.
 
 ## nixpkgs
 
