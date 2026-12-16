@@ -22,6 +22,12 @@ Read the delegate-mcp section of `README.md` first. This file has what a new ses
 | File opened once, checked on the descriptor | Closes the gap between the check and the read. Read is capped at limit plus one byte. |
 | `wait_for` around each gateway request | The httpx timeout is per read, so a gateway that drips bytes needs a hard deadline. |
 | httpx and httpcore loggers at WARNING | The INFO line prints the URL, and a base URL may hold credentials. |
+| `agent` tools are read-only, and each uses `vet` and `read_capped` | A weak model chooses the paths, so every path gets the checks of `ask`. |
+| `list_dir` and `grep` hide refused files without naming them in grep hits | A search must not leak a secret's contents. A listing gives a count of hidden entries. |
+| Tool errors go back to the model as results | Small models send bad JSON and wrong names. A readable error lets them retry. |
+| Last turn uses `tool_choice: none` and keeps `tools` | Some backends refuse a history with tool calls when the request has no tools. |
+| grep matches only the first 1000 characters of a line | Bounds the cost of a bad pattern on a minified file. It does not stop all slow patterns. |
+| No forge-style repair of malformed calls | Put a repair proxy (for example forge) in front of weak local models, at the gateway. |
 
 ## How to test again
 
@@ -44,4 +50,5 @@ New files must be known to git (`git add -N`) before nix sees them.
 | Each secret name and dir in the lists, `.*` glob, key file by path and by name | Proven against the built binary |
 | `/etc/*` gives a count only, link loop with `src/**/*.txt` is quick, growing file capped, dripping gateway times out | Proven |
 | `DELEGATE_ROOTS=":"` | Clear error |
-| Real LiteLLM gateway | Not tested |
+| `agent`: secrets hidden in `list_dir` and `grep`, `.env`, `.ssh/`, `../` and link escapes, binary, bad JSON, unknown tool, bad regex, wrong arguments, step limit, `private=true` | Proven against a fake gateway that sends scripted tool calls |
+| Real gateway (Bifrost) and real models with tool calling | Not tested |

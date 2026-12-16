@@ -63,7 +63,7 @@ nix-config (`modules/services/balance`).
 ## delegate-mcp
 
 `delegate-mcp` is a local MCP server for a coding agent (Claude Code, Codex, OpenCode). The agent hands bulk reading to
-cheaper models behind an OpenAI-compatible gateway such as LiteLLM. The server reads the files itself, on the machine
+cheaper models behind an OpenAI-compatible gateway such as Bifrost. The server reads the files itself, on the machine
 it runs on, so the files do not use the agent's tokens. Only a short answer comes back. It has no values of the lab:
 run it on the computer where the agent works, with the project directory as its working directory.
 
@@ -72,6 +72,7 @@ run it on the computer where the agent works, with the project directory as its 
 | `list_models()` | The gateway's models. Private ones are marked. |
 | `ask(prompt, paths=[], model=None, private=False, max_tokens=None)` | One task, with the files (or globs like `src/**/*.py`) it needs. |
 | `map_files(prompt, paths, model=None, private=False)` | The same task on each file, in parallel. One answer per file. |
+| `agent(task, model=None, private=False, max_steps=None)` | The model finds the files itself, with read-only tools. For tasks where you cannot name the files. |
 
 Settings are environment variables:
 
@@ -87,6 +88,7 @@ Settings are environment variables:
 | `DELEGATE_MAX_TOTAL_BYTES` | Most bytes in one call. Default 2097152. |
 | `DELEGATE_TIMEOUT` | Seconds for a whole gateway request, also when the gateway sends its answer slowly. Default 300. |
 | `DELEGATE_CONCURRENCY` | Parallel gateway requests. Default 4. Read once, at the first request. |
+| `DELEGATE_AGENT_MAX_STEPS` | Most model turns in one `agent` call. Default 20. A caller's `max_steps` can only be lower. |
 
 What the server never reads:
 
@@ -103,6 +105,13 @@ Globs: `*` and `?` do not match a leading dot, and `**` does not enter dot direc
 not follow directory symlinks and stops after 500 matches. A glob that reaches outside the roots reports only a count
 ("N matches outside the allowed roots"), never names. A file is read at most up to the size limit plus one byte, so a
 file that grows while it is read is still capped.
+
+The `agent` tool gives the model three tools: `list_dir`, `grep` (a Python regular expression, with an optional file
+name glob) and `read_file` (with a line range). They cannot write. They use the same rules as `ask`: the roots, the
+secret names and directories, the key file and the size limits. `list_dir` and `grep` hide the files that `read_file`
+would refuse, so a search does not show a secret's contents. `DELEGATE_MAX_TOTAL_BYTES` is the budget of all tool
+results in one call, and one result is cut at 32 KiB. At the step limit the model must answer with what it found. The
+model decides what to read, so use `private=true` when the project holds code that must not reach a hosted model.
 
 Files over a size limit are skipped. Every refusal and skip is listed at the end of the answer. Gateway errors come
 back as a tool error with the HTTP status and a short body. The key is never logged or put in a message.
