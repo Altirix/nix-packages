@@ -9,13 +9,14 @@ compiling KiCad on every change.
 ## Layout
 
 ```
-flake.nix       packages.x86_64-linux.*, nixosModules.balance, and checks: every package, Balance's checks, lint
+flake.nix       packages.x86_64-linux.*, nixosModules.{balance,vgpu-host,vgpu-guest}, and checks: every package, Balance's and vGPU's checks, lint
 packages.nix    every package and what it's built with
 kicad/          kicad-master, kicad-mcp-pro (+ its Python set, kicad-python), kicad-routing-tools
 rea/            rea, rea-static, ghidra (12.2 with ARCompact)
 mcp/            delegate-mcp, digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, narsil-mcp, paperless-mcp, routeros-export-mcp, supergateway
 web/            agentgateway
 balance/        balance-server, balance-web, the NixOS module services.balance, its checks and VM test (README.md)
+vgpu/           the NVIDIA vGPU driver's build as NixOS modules, no driver (README.md)
 checks/         the lint check: deadnix, statix, shellcheck, ruff, actionlint, doc links
 claude/         working notes for AI assistant sessions, not for humans
 upstream.toml   where each package's new releases come from (.github/workflows/upstream.yml)
@@ -59,6 +60,12 @@ Then, in a host:
 By default, Postgres, the attachment folder, and Caddy with its certificate are on the host. Each secret option takes
 a file path, never a value. [balance/README.md](balance/README.md) has all options. The settings of the lab are in
 nix-config (`modules/services/balance`).
+
+## vGPU
+
+`vgpu/` builds the NVIDIA vGPU driver for a host (`nixosModules.vgpu-host`) and a guest (`nixosModules.vgpu-guest`).
+It holds only the build. The system gives the release, and the host adds NVIDIA's zip to its store, so the driver is
+never built or cached here. [vgpu/README.md](vgpu/README.md) has the options.
 
 ## delegate-mcp
 
