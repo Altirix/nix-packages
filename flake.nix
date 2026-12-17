@@ -1,5 +1,5 @@
 {
-  description = "Packages for the homelab (Altirix/nix-config): KiCad master, REA and Ghidra, MCP servers, Balance";
+  description = "Packages for the homelab (Altirix/nix-config): KiCad master, REA and Ghidra, MCP servers, Balance, the vGPU driver build";
 
   # Pinned on its own rather than following nix-config's: what CI builds and pushes to the cache is only what a host
   # asks for while both come from this repo's nixpkgs. flake.lock is updated weekly (.github/workflows).
@@ -16,9 +16,17 @@
       # services.balance, defaulting to this flake's balance-server and balance-web (balance/README.md).
       nixosModules.balance = import ./balance/module.nix { inherit self; };
 
+      # The NVIDIA vGPU driver's build, for a host and for a guest. Only the build: no driver is a package here, the
+      # system gives the release and the host's zip (vgpu/README.md).
+      nixosModules.vgpu-host = import ./vgpu/module.nix false;
+      nixosModules.vgpu-guest = import ./vgpu/module.nix true;
+
       # Every package is a check, so CI builds each in its own job and caches it, with the lint check and Balance's
       # smoke and module checks beside them.
-      checks.${system} = self.packages.${system} // import ./balance/checks.nix { inherit self pkgs nixpkgs; } // {
+      checks.${system} = self.packages.${system}
+        // import ./balance/checks.nix { inherit self pkgs nixpkgs; }
+        // import ./vgpu/checks.nix { inherit self pkgs nixpkgs; }
+        // {
         lint = import ./checks/lint.nix { inherit self pkgs; };
       };
 
