@@ -10,7 +10,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  # To start checks.yml on the branch.
+  # To start release.yml on the branch.
   actions: write
 
 concurrency:

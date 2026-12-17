@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run by .github/workflows/checks.yml after a check: pushes everything its build used or made to the attic cache
+# Run by .github/workflows/release.yml after a check: pushes everything its build used or made to the attic cache
 # (nix-config's modules/services/cache). attic skips what cache.nixos.org signed. Without $ATTIC_TOKEN (forks,
 # Dependabot) it pushes nothing.
 set -euo pipefail

@@ -12,7 +12,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
-  # To start checks.yml on each bump's branch.
+  # To start release.yml on each bump's branch.
   actions: write
 
 concurrency:

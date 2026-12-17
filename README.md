@@ -20,7 +20,8 @@ vgpu/           the NVIDIA vGPU driver's build as NixOS modules, no driver (READ
 checks/         the lint check: deadnix, statix, shellcheck, ruff, actionlint, doc links
 claude/         working notes for AI assistant sessions, not for humans
 upstream.toml   where each package's new releases come from (.github/workflows/upstream.yml)
-.github/        CI (workflows/checks.yml), the weekly upstream check and flake.lock pull request, Dependabot
+.github/        CI (workflows/checks.yml, release.yml, ci.json), the weekly upstream check and flake.lock pull request,
+                Dependabot
 ```
 
 What has to move together lives in one directory: `kicad-master` and kicad-python share KiCad's API definitions, and
@@ -148,9 +149,31 @@ its own pin; the directories are laid out for that.
 
 ## CI and the cache
 
-`checks.yml` lists `checks.x86_64-linux` from the flake and builds each in its own job, then pushes what built to
-`https://cache.peacocks.me/ci` (nix-config's `modules/services/cache`). Without the `ATTIC_TOKEN` secret it builds
-and pushes nothing; with the `ATTIC_PUBLIC_KEY` variable it also pulls from the cache, so only what changed rebuilds.
+Two workflows. Both end in a job named `checks-passed`, which fails when any other job fails.
+
+| Workflow | Runs on | Does | Time |
+|---|---|---|---|
+| `checks.yml` | each pull request | evaluates every output, builds the checks in `.github/ci.json` `quick` | a few minutes |
+| `release.yml` | each push to `main`; by hand on a branch | builds every check in `checks.x86_64-linux`, each in its own job, and pushes what built to the cache | under an hour from the cache, KiCad from source takes longer |
+
+A pull request runs only the fast checks. A package that evaluates but does not build fails on `main`. To build
+everything before a merge, start `release.yml` on the branch:
+
+```bash
+gh workflow run release.yml --ref <branch>
+```
+
+The upstream and flake.lock pull requests start `release.yml` themselves.
+
+`.github/ci.json`:
+
+| Key | Holds |
+|---|---|
+| `quick` | the checks a pull request builds. Keep them to a few minutes. |
+| `freeDisk.checks` | the checks whose closures outgrow the runner's free disk (KiCad, Ghidra). Only their jobs delete the runner's preinstalled tools, which takes two to three minutes. Add a check here when its job runs out of disk. |
+
+The cache is `https://cache.peacocks.me/ci` (nix-config's `modules/services/cache`). Without the `ATTIC_TOKEN` secret
+nothing is pushed. With the `ATTIC_PUBLIC_KEY` variable the jobs also pull from it, so only what changed rebuilds.
 
 Pushes to `main` are what nix-config uses: its `flake.lock` pins a commit of `main`, and its own weekly lock update
 moves it forward.

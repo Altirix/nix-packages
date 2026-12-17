@@ -1,0 +1,12 @@
+{
+  "quick": [
+    "lint",
+    "balance-assertions"
+  ],
+  "freeDisk": {
+    "checks": [
+      "ghidra",
+      "kicad-master"
+    ]
+  }
+}
