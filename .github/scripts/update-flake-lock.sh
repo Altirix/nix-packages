@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run by .github/workflows/update-flake-lock.yml: updates every input on $BRANCH, opens or refreshes its pull
-# request, and starts the checks on it (a pull request opened by the workflow's token starts no workflows itself).
+# request, and starts release.yml on it, so every check builds (a pull request opened by the workflow's token starts
+# no workflows itself).
 set -euo pipefail
 
 git config user.name "github-actions[bot]"
@@ -23,4 +24,4 @@ else
   gh pr edit "$BRANCH" --body "$body"
 fi
 
-gh workflow run checks.yml --ref "$BRANCH"
+gh workflow run release.yml --ref "$BRANCH"

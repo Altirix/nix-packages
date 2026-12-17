@@ -141,7 +141,7 @@ def pull_request(name, spec, now, new, link, base):
         run("gh", "pr", "edit", str(existing[0]["number"]), "--title", title, "--body", body, capture=False)
     else:
         run("gh", "pr", "create", "--head", branch, "--base", base, "--title", title, "--body", body, capture=False)
-    run("gh", "workflow", "run", "checks.yml", "--ref", branch, capture=False)
+    run("gh", "workflow", "run", "release.yml", "--ref", branch, capture=False)
     run("git", "checkout", "-q", base, capture=False)
 
 
