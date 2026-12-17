@@ -1,6 +1,6 @@
 --- a/src/kicad_mcp/tools/pcb.py
 +++ b/src/kicad_mcp/tools/pcb.py
-@@ -4874,16 +4874,34 @@ def _register_board_deletion_tools(mcp: FastMCP) -> pcb_edit_group.NativeMutatio
+@@ -4900,16 +4900,34 @@ def _register_board_deletion_tools(mcp: FastMCP) -> pcb_edit_group.NativeMutatio
  
      @mcp.tool()
      @requires_kicad_running
@@ -44,7 +44,7 @@
              return f"Failed to delete items: {exc}"
 --- a/src/kicad_mcp/tools/validation.py
 +++ b/src/kicad_mcp/tools/validation.py
-@@ -503,6 +503,7 @@ def _drc_report_payload(
+@@ -542,6 +542,7 @@ def _drc_report_payload(
      error: str | None,
      *,
      save_report: bool,
@@ -52,9 +52,9 @@
  ) -> VerdictReport:
      report_status, classification_error = drc_runner.classify_legacy_drc_result(report, error)
      if report_status == "malformed":
-@@ -620,17 +621,24 @@ def _drc_report_payload(
-         if entry not in violations
-     )
+@@ -662,9 +663,16 @@ def _drc_report_payload(
+     lines.extend(f"- Incomplete evidence: {problem}" for problem in completeness_problems)
+     findings.extend(_drc_completeness_findings(path, completeness_problems))
      verdict = VerdictReport.verdict_for([finding.severity for finding in findings])
 +    total_findings = len(findings)
 +    if not detail:
@@ -63,23 +63,23 @@
 +        if findings:
 +            lines.append(f"{total_findings} finding(s) with their locations and evidence: run_drc(detail=true).")
 +        findings = []
-     return VerdictReport(
-         text="\n".join(lines),
-         summary=_drc_summary_text(
-             verdict=verdict,
--            finding_count=len(findings),
-+            finding_count=total_findings,
-             excluded_count=len(excluded),
-         ),
+     summary = _drc_summary_text(
          verdict=verdict,
-         failure_mode="none" if verdict == "PASS" else "design",
+-        finding_count=len(findings),
++        finding_count=total_findings,
+         excluded_count=len(excluded),
+     )
+     failure_mode: Literal["none", "design", "configuration"] = (
+@@ -679,7 +687,7 @@ def _drc_report_payload(
+         verdict=verdict,
+         failure_mode=failure_mode,
          retryable=False,
 -        evidence=[{"report_path": str(path), "violations": validated_report}],
 +        evidence=[{"report_path": str(path), "violations": validated_report} if detail else {"report_path": str(path)}],
          remediation=(
              "" if verdict == "PASS" else "Fix DRC findings and rerun run_drc(save_report=True)."
          ),
-@@ -4760,10 +4768,10 @@ def _register_schematic_gate_tools(mcp: FastMCP) -> None:
+@@ -5040,10 +5048,10 @@ def _register_schematic_gate_tools(mcp: FastMCP) -> None:
  def _register_pcb_gate_tools(mcp: FastMCP) -> None:
      @mcp.tool()
      @headless_compatible
