@@ -111,8 +111,12 @@ fetches the binaries of the build platform.
 | `reverseProxy`                    | `caddy`                        | `none` leaves the proxy to you.                                                         |
 | `openFirewall`                    | `false`                        | Opens TCP 80 for Caddy, and with `https` TCP 443 and UDP 443.                           |
 | `rates.*`                         | as `config/worker.env.example` | `enable`, `providerUrl`, `referenceProvider`, `fallback`, `backfillDays`, `publishUtc`. |
-| `scan.provider`                   | `null`                         | `anthropic`, the server reader on the Claude API. Off by default. See "Receipt scan".   |
+| `scan.provider`                   | `null`                         | `anthropic` or `openai-compatible`, the server reader. Off by default. See "Receipt scan". |
 | `scan.anthropic.*`                | none                           | `apiKeyFile`, `model`.                                                                  |
+| `scan.openaiCompatible.*`         | none                           | `baseUrl`, `model`, `sentTo`, `apiKeyFile`.                                             |
+| `accounts.enable`                 | `false`                        | Passkey accounts. See "Accounts and SSO".                                               |
+| `accounts.origin`                 | `baseUrl`                      | `PASSKEY_ORIGIN`. Passkeys are bound to it.                                             |
+| `accounts.sso.*`                  | off                            | OpenID Connect sign-in: `issuer`, `clientId`, `clientSecretFile`, `name`, `only`, `allowedGroups`, `sessionDays`. |
 | `api.settings`, `worker.settings` | `{}`                           | More environment keys from upstream's example env files. Never secrets.                 |
 | `environmentFile`                 | none                           | An extra env file, for settings that must stay out of the store.                        |
 | `webRoot`, `caddySite`            | read only                      | The web files and the generated Caddy site, for your own proxy.                         |
@@ -253,6 +257,31 @@ Upstream adds a new server reader as a code change ("Adding a receipt reader" in
 docs/developer-guide.md). To run such a reader of your own, build the server from your patched source and set it as
 `package`. Leave `scan.provider` null, and set `SCAN_PROVIDER` and the reader's other keys in `api.settings`. They
 win over the values the module sets. Put its secrets in `environmentFile`, never in `api.settings`.
+
+## Accounts and SSO
+
+Accounts lock a member's payment details. They sign in with passkeys, and with an OpenID Connect provider when
+`accounts.sso` is on.
+
+```nix
+{
+  services.balance.accounts = {
+    enable = true;
+    sso = {
+      enable = true;
+      issuer = "https://idm.example.org/oauth2/openid/balance";
+      clientSecretFile = "/run/secrets/balance-sso-secret";
+      name = "Example SSO";
+    };
+  };
+}
+```
+
+1. Register the redirect URI `<accounts.origin>/v1/accounts/sso/callback` at the provider.
+2. Give the client the `openid` scope only. Limit who signs in there, or with `allowedGroups`.
+3. Leave `clientSecretFile` null for a public client (PKCE only).
+
+Do not change `accounts.origin` later. Every person then signs in again with a recovery code.
 
 ## Public demo group
 

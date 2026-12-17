@@ -69,6 +69,26 @@ let
       trustedProxies = [ "192.0.2.1" ];
       trustedProxyHops = 2;
       openFirewall = true;
+      # Accounts with OpenID Connect sign-in, and the OpenAI-compatible reader.
+      accounts = {
+        enable = true;
+        sso = {
+          enable = true;
+          issuer = "https://idm.example.org/oauth2/openid/balance";
+          clientSecretFile = "/run/secrets/balance-sso-secret";
+          name = "Example SSO";
+          allowedGroups = [ "a" "b" ];
+        };
+      };
+      scan = {
+        provider = "openai-compatible";
+        openaiCompatible = {
+          baseUrl = "https://gateway.example.com/v1";
+          model = "vendor/vision-model";
+          sentTo = "Example Provider";
+          apiKeyFile = "/run/secrets/openai-api-key";
+        };
+      };
     };
   };
 
@@ -169,6 +189,17 @@ in
     jq -e '[.apps.http.servers[].trusted_proxies.ranges[]] == ["192.0.2.1"]' adapted.json > /dev/null
     if grep -q 'X-Forwarded-For' adapted.json; then exit 1; fi
     echo "Caddy behind a proxy: port 80 only, 192.0.2.1 trusted"
+    # Accounts and SSO: the origin and the provider in the API's environment, the secrets as credentials only.
+    grep -q '^Environment="PASSKEY_ORIGIN=https://balance.example.org"' "$api/balance-api.service"
+    grep -q '^Environment="SSO_ISSUER=https://idm.example.org/oauth2/openid/balance"' "$api/balance-api.service"
+    grep -q '^Environment="SSO_CLIENT_ID=balance"' "$api/balance-api.service"
+    grep -q '^Environment="SSO_ALLOWED_GROUPS=a,b"' "$api/balance-api.service"
+    grep -q '^Environment="SSO_ONLY=false"' "$api/balance-api.service"
+    grep -q '^LoadCredential=sso-client-secret:/run/secrets/balance-sso-secret' "$api/balance-api.service"
+    grep -q '^Environment="SCAN_PROVIDER=openai-compatible"' "$api/balance-api.service"
+    grep -q '^Environment="SCAN_OPENAI_BASE_URL=https://gateway.example.com/v1"' "$api/balance-api.service"
+    grep -q '^LoadCredential=openai-api-key:/run/secrets/openai-api-key' "$api/balance-api.service"
+    if grep -q 'SSO_CLIENT_SECRET=\|SCAN_OPENAI_API_KEY=' "$api/balance-api.service"; then exit 1; fi
   '';
 
   balance-assertions = pkgs.writeText "balance-assertions" (lib.concatStringsSep "\n\n" [
@@ -178,5 +209,6 @@ in
     (expectAssertion "hops without a proxy" { services.balance = base // { trustedProxyHops = 2; }; } "trustedProxies must then list")
     (expectAssertion "a proxy without hops" { services.balance = base // { trustedProxies = [ "192.0.2.1" ]; }; } "trustedProxies must then list")
     (expectAssertion "caddy options without caddy" { services.balance = base // { reverseProxy = "none"; https = false; }; } "configure Caddy")
+    (expectAssertion "sso without accounts" { services.balance = base // { accounts.sso = { enable = true; issuer = "https://idm.example.org"; }; }; } "accounts.sso needs accounts.enable")
   ]);
 }

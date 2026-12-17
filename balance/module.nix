@@ -49,6 +49,14 @@ let
       var = "ANTHROPIC_API_KEY";
       file = if cfg.scan.provider == "anthropic" then cfg.scan.anthropic.apiKeyFile else null;
     };
+    openai-api-key = {
+      var = "SCAN_OPENAI_API_KEY";
+      file = if cfg.scan.provider == "openai-compatible" then cfg.scan.openaiCompatible.apiKeyFile else null;
+    };
+    sso-client-secret = {
+      var = "SSO_CLIENT_SECRET";
+      file = if cfg.accounts.sso.enable then cfg.accounts.sso.clientSecretFile else null;
+    };
   };
   loadCredential = lib.mapAttrsToList (name: c: "${name}:${c.file}") credentials;
 
@@ -95,7 +103,25 @@ let
     anthropic = optionalAttrs (cfg.scan.anthropic.model != null) {
       SCAN_ANTHROPIC_MODEL = cfg.scan.anthropic.model;
     };
+    openai-compatible = {
+      SCAN_OPENAI_BASE_URL = cfg.scan.openaiCompatible.baseUrl;
+      SCAN_OPENAI_MODEL = cfg.scan.openaiCompatible.model;
+      SCAN_OPENAI_SENT_TO = cfg.scan.openaiCompatible.sentTo;
+    };
   };
+
+  sso = cfg.accounts.sso;
+  accountsEnv = optionalAttrs cfg.accounts.enable { PASSKEY_ORIGIN = cfg.accounts.origin; }
+    // optionalAttrs sso.enable (
+      {
+        SSO_ISSUER = sso.issuer;
+        SSO_CLIENT_ID = sso.clientId;
+        SSO_NAME = sso.name;
+        SSO_ONLY = lib.boolToString sso.only;
+        SSO_SESSION_DAYS = toString sso.sessionDays;
+      }
+      // optionalAttrs (sso.allowedGroups != [ ]) { SSO_ALLOWED_GROUPS = lib.concatStringsSep "," sso.allowedGroups; }
+    );
 
   scanEnv = optionalAttrs (cfg.scan.provider != null) (
     { SCAN_PROVIDER = cfg.scan.provider; } // scanProviderEnv.${cfg.scan.provider}
@@ -111,6 +137,7 @@ let
       GROUP_CREATION = cfg.groupCreation;
     }
     // scanEnv
+    // accountsEnv
     // cfg.api.settings;
 
   workerEnv =
@@ -585,7 +612,7 @@ in
 
     scan = {
       provider = mkOption {
-        type = types.nullOr (types.enum [ "anthropic" ]);
+        type = types.nullOr (types.enum [ "anthropic" "openai-compatible" ]);
         default = null;
         description = ''
           The receipt reader on the server. null: off; the app's on-device reader still works and needs nothing from
@@ -605,6 +632,80 @@ in
           type = types.nullOr types.str;
           default = null;
           description = "The model. null: the API's default.";
+        };
+      };
+      openaiCompatible = {
+        baseUrl = mkOption {
+          type = types.str;
+          example = "https://gateway.example.com/v1";
+          description = "Base URL of an OpenAI-compatible API, with its version path.";
+        };
+        model = mkOption {
+          type = types.str;
+          example = "vendor/vision-model";
+          description = "The model. It must read images.";
+        };
+        sentTo = mkOption {
+          type = types.str;
+          example = "Example Provider";
+          description = "Who reads the photos, in the app's privacy text.";
+        };
+        apiKeyFile = mkOption {
+          type = types.nullOr types.path;
+          default = null;
+          description = "A file holding the API key. null: no key.";
+        };
+      };
+    };
+
+    accounts = {
+      enable = mkEnableOption "accounts: passkeys that lock a member's payment details";
+      origin = mkOption {
+        type = types.str;
+        default = cfg.baseUrl;
+        defaultText = literalExpression "config.services.balance.baseUrl";
+        description = ''
+          PASSKEY_ORIGIN: the https origin people open Balance on, with no path. Passkeys are bound to it. Changing
+          it makes every person sign in again with a recovery code.
+        '';
+      };
+      sso = {
+        enable = mkEnableOption "sign-in with an OpenID Connect provider. Register `<origin>/v1/accounts/sso/callback` there";
+        issuer = mkOption {
+          type = types.str;
+          example = "https://idm.example.org/oauth2/openid/balance";
+          description = "The issuer URL. Balance reads <issuer>/.well-known/openid-configuration.";
+        };
+        clientId = mkOption {
+          type = types.str;
+          default = "balance";
+          description = "The client ID at the provider.";
+        };
+        clientSecretFile = mkOption {
+          type = types.nullOr types.path;
+          default = null;
+          description = "A file holding the client secret. null: a public client (PKCE only).";
+        };
+        name = mkOption {
+          type = types.str;
+          default = "SSO";
+          example = "Kanidm";
+          description = "The name on the button, \"Continue with <name>\". At most 40 characters.";
+        };
+        only = mkOption {
+          type = types.bool;
+          default = false;
+          description = "The provider is the only way in. Passkey sign-in, recovery codes and device codes close.";
+        };
+        allowedGroups = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          description = "Groups of the ID token's `groups` claim that may sign in. Empty: no check here.";
+        };
+        sessionDays = mkOption {
+          type = types.ints.between 1 365;
+          default = 30;
+          description = "Days a session made through the provider lasts.";
         };
       };
     };
@@ -634,6 +735,14 @@ in
         {
           assertion = cfg.scan.provider != "anthropic" || cfg.scan.anthropic.apiKeyFile != null;
           message = "services.balance: scan.provider = \"anthropic\" needs scan.anthropic.apiKeyFile.";
+        }
+        {
+          assertion = !cfg.accounts.sso.enable || cfg.accounts.enable;
+          message = "services.balance: accounts.sso needs accounts.enable.";
+        }
+        {
+          assertion = lib.stringLength cfg.accounts.sso.name <= 40;
+          message = "services.balance: accounts.sso.name is at most 40 characters.";
         }
         {
           assertion = cfg.reverseProxy == "caddy" || !cfg.openFirewall;
