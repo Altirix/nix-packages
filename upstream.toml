@@ -81,3 +81,8 @@ current = "src.rev"
 [balance-server]
 github-branch = "Altirix/balance"
 current = "src.rev"
+
+# A flake input, not a fetch: nix-update can't move it (switchboard/default.nix says how to bump).
+[switchboard]
+github-release = "Altirix/switchboard"
+tag-regex = "v(.+)"
