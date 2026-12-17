@@ -83,6 +83,8 @@ jobs:
       # Also after a failed build, what did build is kept.
       - name: Push to the cache
         if: ${{ !cancelled() }}
+        # An upload that stalls must not hold the job until its own limit.
+        timeout-minutes: 20
         env:
           CHECK: ${{ matrix.check }}
           ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
