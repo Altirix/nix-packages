@@ -1,21 +1,22 @@
 # nix-packages
 
 The packages [nix-config](https://github.com/Altirix/nix-config) runs that nixpkgs lacks or has too old: KiCad's
-development branch and the MCP server built against it, REA with its Ghidra, the smaller MCP servers, and Balance with
-its NixOS module. They build
+development branch and the MCP server built against it, REA with its Ghidra, the smaller MCP servers, Switchboard, and Balance
+with its NixOS module. They build
 here, on their own CI, and land in the lab's attic cache, so nix-config's hosts and checks pull them instead of
 compiling KiCad on every change.
 
 ## Layout
 
 ```
-flake.nix       packages.x86_64-linux.*, nixosModules.{balance,vgpu-host,vgpu-guest}, and checks: every package, Balance's and vGPU's checks, lint
+flake.nix       packages.x86_64-linux.*, nixosModules.{balance,switchboard,vgpu-host,vgpu-guest}, and checks: every package, Balance's and vGPU's checks, lint
 packages.nix    every package and what it's built with
 kicad/          kicad-master, kicad-mcp-pro (+ its Python set, kicad-python), kicad-routing-tools
 rea/            rea, rea-static, ghidra (12.2 with ARCompact)
 mcp/            delegate-mcp, digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, narsil-mcp, paperless-mcp, routeros-export-mcp, supergateway
 web/            agentgateway
 balance/        balance-server, balance-web, the NixOS module services.balance, its checks and VM test (README.md)
+switchboard/    switchboard and services.switchboard from upstream's repo, a flake input at a release tag (README.md)
 vgpu/           the NVIDIA vGPU driver's build as NixOS modules, no driver (README.md)
 checks/         the lint check: deadnix, statix, shellcheck, ruff, actionlint, doc links
 claude/         working notes for AI assistant sessions, not for humans
