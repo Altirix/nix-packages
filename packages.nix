@@ -24,6 +24,7 @@ rec {
   mcp-searxng = callPackage ./mcp/mcp-searxng.nix { };
   narsil-mcp = callPackage ./mcp/narsil-mcp.nix { };
   paperless-mcp = callPackage ./mcp/paperless-mcp.nix { };
+  routeros-export-mcp = callPackage ./mcp/routeros-export-mcp.nix { };
   supergateway = callPackage ./mcp/supergateway.nix { };
 
   # The edge's MCP-aware proxy.
