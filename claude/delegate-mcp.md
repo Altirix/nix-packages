@@ -22,6 +22,21 @@ Read the delegate-mcp section of `README.md` first. This file has what a new ses
 | File opened once, checked on the descriptor | Closes the gap between the check and the read. Read is capped at limit plus one byte. |
 | `wait_for` around each gateway request | The httpx timeout is per read, so a gateway that drips bytes needs a hard deadline. |
 | httpx and httpcore loggers at WARNING | The INFO line prints the URL, and a base URL may hold credentials. |
+| `agent` tools are read-only, and each uses `vet` and `read_capped` | A weak model chooses the paths, so every path gets the checks of `ask`. |
+| `list_dir` and `grep` hide refused files without naming them in grep hits | A search must not leak a secret's contents. A listing gives a count of hidden entries. |
+| Tool errors go back to the model as results | Small models send bad JSON and wrong names. A readable error lets them retry. |
+| Last turn uses `tool_choice: none` and keeps `tools` | Some backends refuse a history with tool calls when the request has no tools. |
+| grep matches only the first 1000 characters of a line, with the `regex` module and a 20 s limit | `re` cannot be stopped, and a thread cannot be cancelled: a slow pattern such as `(a\|aa)+$` would spin until the server exits. |
+| Cache only answers from the first model | The key names the first model. A fallback's answer under it would show the wrong model on a hit. |
+| `agents` turns any task failure into that task's result | One bad task must not lose the other results. |
+| No forge-style repair of malformed calls | Put a repair proxy (for example forge) in front of weak local models, at the gateway. |
+| Fallbacks in the server, not the gateway | Works with any OpenAI-compatible gateway. A `Route` stays on the model it reached. |
+| Cache in the server | Bifrost's semantic cache needs a vector store. A content hash key is exact and needs nothing. |
+| narsil as a long-lived child, started lazily | Indexing takes seconds to minutes, so one index serves every `agent` call. The child gets no `DELEGATE_` variable. |
+| narsil results filtered by backticked paths | narsil indexes secret-named code files (seen: `credentials.py`). Its output puts paths in backticks. A `**File**` header on a refused file withholds the whole result. |
+| Index tool arguments filtered to the schema | The model cannot set `repo` or other narsil arguments. |
+| Patches as diffs, never written | The orchestrator reviews and applies them. No write access for weak models. |
+| `asyncio.timeout` around the whole agent loop | `DELEGATE_TIMEOUT` is per request; 20 turns of it is too long. |
 
 ## How to test again
 
@@ -44,4 +59,8 @@ New files must be known to git (`git add -N`) before nix sees them.
 | Each secret name and dir in the lists, `.*` glob, key file by path and by name | Proven against the built binary |
 | `/etc/*` gives a count only, link loop with `src/**/*.txt` is quick, growing file capped, dripping gateway times out | Proven |
 | `DELEGATE_ROOTS=":"` | Clear error |
-| Real LiteLLM gateway | Not tested |
+| `agent`: secrets hidden in `list_dir` and `grep`, `.env`, `.ssh/`, `../` and link escapes, binary, bad JSON, unknown tool, bad regex, wrong arguments, step limit, `private=true` | Proven against a fake gateway that sends scripted tool calls |
+| Fallback on 429, cache hit and file change, citation check (IP:port and URLs ignored), agent timeout, `propose_edit` (not found, ambiguous, secret file), `agents` in parallel and with no task | Proven against a scripted fake gateway |
+| narsil tools against the real narsil-mcp 1.9.0: `repo` argument dropped, `credentials.py` definition withheld, its reference lines dropped | Proven |
+| `(a\|aa)+$` over a 1000-character line stops after 20 s, and the next call works; a fallback answer is not cached, a first-model answer is; a bad `DELEGATE_NARSIL_COMMAND` gives an error for each `agents` task | Proven against a scripted fake gateway |
+| Real gateway (Bifrost) and real models with tool calling | Not tested |
