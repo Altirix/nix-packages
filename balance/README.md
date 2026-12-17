@@ -223,12 +223,12 @@ Set `reverseProxy = "none"`. Then your proxy must do what upstream's `config/Cad
 - Never buffer or compress `/v1/groups/*/stream`. It is a Server-Sent Events stream that stays open up to an hour.
 - Refuse a `/v1` body over 3 MB, except `POST /v1/groups/<id>/scan`, which may be 21 MB.
 - Send the headers of `config/security-headers.caddy` on every answer: the CSP, `Permissions-Policy`,
-  `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, HSTS, and `Cross-Origin-Opener-Policy:
-  same-origin`.
+  `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, HSTS, `Cross-Origin-Opener-Policy:
+  same-origin`, and `Cross-Origin-Embedder-Policy: require-corp`.
 - Cache `/assets/*` and `/ocr/*` for a year (immutable). `/ocr/` holds the on-device receipt reader: the PaddleOCR
   models and the ONNX Runtime files, about 21 MB in versioned folders. Send `no-cache` for `/`,
   `/index.html`, `/sw.js`, and `/manifest.webmanifest`. Send `no-store` for `/g` and `/g/*`.
-- Send no `Cross-Origin-Embedder-Policy`. The app does not use it.
+- Keep `Cross-Origin-Embedder-Policy` on every answer. With it, the receipt reader uses threads.
 - Keep no access log with client addresses, or decide that on purpose.
 
 Set `trustedProxyHops` to the number of proxies in front of the API. Another Caddy can `import` the file in

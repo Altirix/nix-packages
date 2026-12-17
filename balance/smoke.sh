@@ -86,8 +86,10 @@ expected=$(grep -o "Content-Security-Policy \"[^\"]*\"" "$share/security-headers
 [ "$csp" = "Content-Security-Policy: $expected" ] || [ "$csp" = "content-security-policy: $expected" ]
 grep -qi '^permissions-policy: .*camera=(self)' "$work/index.headers"
 grep -qi '^cache-control: no-cache' "$work/index.headers"
-# Cross-origin isolation was tried and removed: no page may send COEP.
-if grep -qi '^cross-origin-embedder-policy:' "$work/index.headers"; then exit 1; fi
+# Cross-origin isolation (COOP and COEP) lets the receipt reader use threads. Caddy sends what upstream's headers file says.
+coep=$(grep -o 'Cross-Origin-Embedder-Policy "[^"]*"' "$share/security-headers.caddy" | sed 's/^[^"]*"//; s/"$//')
+[ -n "$coep" ]
+grep -qi "^cross-origin-embedder-policy: $coep" "$work/index.headers"
 # The on-device reader files (PaddleOCR) under /ocr/ are versioned, so they are cached for a year and carry the same headers.
 for f in det.onnx rec-en.onnx ort-wasm-simd-threaded.wasm ort.wasm.bundle.min.mjs; do
   rel=$(cd "$web" && find ocr -name "$f" -print -quit)
@@ -97,7 +99,7 @@ for f in det.onnx rec-en.onnx ort-wasm-simd-threaded.wasm ort.wasm.bundle.min.mj
   grep -qi '^cache-control: public, max-age=31536000, immutable' "$work/ocr.headers"
   grep -i '^content-security-policy:' "$work/ocr.headers" | tr -d '\r' | grep -qiF "$expected"
   grep -qi '^cross-origin-opener-policy: same-origin' "$work/ocr.headers"
-  if grep -qi '^cross-origin-embedder-policy:' "$work/ocr.headers"; then exit 1; fi
+  grep -qi "^cross-origin-embedder-policy: $coep" "$work/ocr.headers"
   echo "/$rel ok"
 done
 # A client route falls back to index.html and is never cached.
