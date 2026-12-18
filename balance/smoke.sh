@@ -44,7 +44,7 @@ echo "tables after migrations: $tables"
 
 export NODE_ENV=production
 export LOG_LEVEL=info
-export LIMITS_FILE=$share/limits.json
+export LIMITS_FILE=$limits
 export OBJECT_STORAGE_DRIVER=filesystem
 export OBJECT_STORAGE_PATH=$work/files
 # The API, balance-admin and the worker read the same switch, as the module sets it.

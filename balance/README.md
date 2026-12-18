@@ -102,6 +102,7 @@ fetches the binaries of the build platform.
 | `groupCreation`                   | `open`                         | `operator`: only `balance-admin groups create` makes groups.                            |
 | `demo.enable`                     | `false`                        | A public demo group that anyone can open and change. See "Public demo group".           |
 | `limitsFile`                      | the package's `limits.json`    | Rate limits, quotas, caps, retention, demo resets. See "A limits file of your own".     |
+| `limits`                          | `{ }`                          | Values over `limitsFile`, by section and key. See "A limits file of your own".          |
 | `logLevel`                        | `info`                         | Log level of the API and the worker.                                                    |
 | `database.createLocally`          | `true`                         | Local Postgres with peer login.                                                         |
 | `database.urlFile`                | none                           | File with a full `DATABASE_URL`, for an existing Postgres.                              |
@@ -332,7 +333,19 @@ holds the old group, and what a busy demo can do.
 
 ## A limits file of your own
 
-To change a limit, copy `share/balance/limits.json` of the package, edit the copy, and set `limitsFile` to it:
+To change a few limits, set them in `limits`, by section and key. The module merges them over `limitsFile` when it
+builds (objects merge, other values replace), and the other values stay the package's. This one gives each group 1 GiB
+of attachments:
+
+```nix
+{
+  services.balance.limits.quota.maxAttachmentBytesPerGroup = 1073741824;
+}
+```
+
+The API stops at start on a key it does not know: take the names from `share/balance/limits.json` of the package.
+
+To replace the whole file, copy `share/balance/limits.json` of the package, edit the copy, and set `limitsFile` to it:
 
 ```nix
 {
