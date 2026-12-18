@@ -7,7 +7,7 @@
 
   # Switchboard's package and module live in its own repo, pinned to a release tag (switchboard/README.md).
   inputs.switchboard = {
-    url = "github:Altirix/switchboard/v0.3.1";
+    url = "github:Altirix/switchboard/v0.4.0";
     inputs.nixpkgs.follows = "nixpkgs";
   };
 
