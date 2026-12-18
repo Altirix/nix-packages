@@ -29,16 +29,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1797565320,
-        "narHash": "sha256-h6ZucUcuajOAjtBeWmIGTFwgD0lt0/GNBW1r19LABd0=",
+        "lastModified": 1797610863,
+        "narHash": "sha256-brCeugabYxU8MydJEgVObifPYN+0OFy7WBfTNOCnuPk=",
         "owner": "Altirix",
         "repo": "switchboard",
-        "rev": "23a6ca2c170e90c39c58d071bb6a9834c6df96e1",
+        "rev": "28b3b1c920d5772d01b1a7899495a72790ab38b1",
         "type": "github"
       },
       "original": {
         "owner": "Altirix",
-        "ref": "v0.4.0",
+        "ref": "v0.5.0",
         "repo": "switchboard",
         "type": "github"
       }
