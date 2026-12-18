@@ -24,6 +24,22 @@ let
       services.balance: Altirix/nix-packages builds ${name} for ${lib.concatStringsSep ", " (lib.attrNames self.packages)} only, not for ${system}. Set services.balance.package and services.balance.webPackage to builds of your own (balance/README.md, "Other systems").
     '');
 
+  # The limits file the API and the worker read: limitsFile, with `limits` merged over it (jq's `*`, recursive) when
+  # that is not empty.
+  limitsFile =
+    if cfg.limits == { } then
+      cfg.limitsFile
+    else
+      pkgs.runCommand "balance-limits.json"
+        {
+          nativeBuildInputs = [ pkgs.jq ];
+          overrides = builtins.toJSON cfg.limits;
+          passAsFile = [ "overrides" ];
+        }
+        ''
+          jq --slurpfile over "$overridesPath" '. * $over[0]' ${cfg.limitsFile} > $out
+        '';
+
   stateDir = "/var/lib/balance";
   filesDir = "${stateDir}/files";
 
@@ -90,7 +106,7 @@ let
   commonEnv = {
     NODE_ENV = "production";
     LOG_LEVEL = cfg.logLevel;
-    LIMITS_FILE = toString cfg.limitsFile;
+    LIMITS_FILE = toString limitsFile;
     # The API, the worker and balance-admin read the same switch.
     DEMO_GROUP = if cfg.demo.enable then "on" else "off";
   }
@@ -412,8 +428,19 @@ in
       defaultText = literalExpression ''"''${config.services.balance.package}/share/balance/limits.json"'';
       description = ''
         Rate limits, quotas, instance caps, retention, and the reset interval and quotas of the demo group (its
-        `demo` section) (config/limits.json of Altirix/balance). Read at start. To change a value, copy the file of
-        the package, edit it and point this option at the copy.
+        `demo` section) (config/limits.json of Altirix/balance). Read at start. To change a few values, use
+        `limits`. To replace the whole file, copy the file of the package, edit it and point this option at the copy.
+      '';
+    };
+
+    limits = mkOption {
+      inherit (pkgs.formats.json { }) type;
+      default = { };
+      example = literalExpression "{ quota.maxAttachmentBytesPerGroup = 1073741824; }";
+      description = ''
+        Values over `limitsFile`, by section and key, merged into it at build time (jq's `*`: objects merge, every
+        other value replaces). Keys not named keep the file's values. The API stops at start on a key it does not
+        know, so check names against the package's limits.json.
       '';
     };
 

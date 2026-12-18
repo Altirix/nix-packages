@@ -30,6 +30,8 @@ let
       groupCreation = "operator";
       openFirewall = true;
       demo.enable = true;
+      # One value over the package's limits file.
+      limits.quota.maxAttachmentBytesPerGroup = 1073741824;
       scan = {
         provider = "anthropic";
         anthropic = {
@@ -158,6 +160,8 @@ in
     web = own.balance-web;
     groupCreation = "operator";
     demo = "on";
+    # The local configuration's merged limits file: the API refuses a file with a key it does not know.
+    limitsFile = (evalSystem configs.local).config.systemd.services.balance-api.environment.LIMITS_FILE;
   };
 
   balance-forwarded-for = import ./forwarded-for.nix { inherit pkgs; server = own.balance-server; web = own.balance-web; };
@@ -175,6 +179,11 @@ in
     grep -q '^Environment="DEMO_GROUP=on"' "$api/balance-api.service"
     grep -q '^Environment="DEMO_GROUP=on"' "$worker/balance-worker.service"
     grep -qF -- '--setenv=DEMO_GROUP=on' "$admin/bin/balance-admin"
+    # `limits` changes the value it names, and every other value stays the package's.
+    limits=$(sed -n 's/^Environment="LIMITS_FILE=\(.*\)"$/\1/p' "$api/balance-api.service")
+    jq -e '.quota.maxAttachmentBytesPerGroup == 1073741824' "$limits" > /dev/null
+    diff <(jq -S 'del(.quota.maxAttachmentBytesPerGroup)' "$limits") \
+      <(jq -S 'del(.quota.maxAttachmentBytesPerGroup)' ${own.balance-server}/share/balance/limits.json)
   '';
   balance-module-external = moduleCheck "external" configs.external ''
     # The demo is off by default, for all three.
