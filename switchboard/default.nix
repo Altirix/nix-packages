@@ -6,4 +6,4 @@
 #
 # To bump: move the input's tag in flake.nix (github:Altirix/switchboard/v<version>) and `version` below together,
 # then `nix flake lock --update-input switchboard` and build (nix build .#switchboard).
-callPackage "${src}/nix/package.nix" { version = "0.7.0"; }
+callPackage "${src}/nix/package.nix" { version = "0.8.0-pre"; }
