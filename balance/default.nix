@@ -10,7 +10,7 @@
 # build the smoke checks (nix build .#checks.x86_64-linux.balance-smoke-open). `localSrc` builds a local checkout or
 # `git archive` export instead of the fetch.
 let
-  version = "0.7.1";
+  version = "0.7.2";
   src =
     if localSrc != null then
       localSrc
@@ -18,8 +18,8 @@ let
       fetchFromGitHub {
         owner = "Altirix";
         repo = "balance";
-        rev = "c84e06b5e4d6f3efbc4d5036680fc77467d12208"; # v0.7.1
-        hash = "sha256-TsqKNeAK8JYO9oOephSfmkdJuzUTsFwe+MmSgA56GNQ=";
+        rev = "eac3f5b31f7d59a7c444500fa09a925b2b9b603b"; # v0.7.2
+        hash = "sha256-15t4pF2Nmc4njJJ4c4gLpFMxzQ2eULtpPby4oi2dF9c=";
       };
   pnpmDeps = callPackage ./pnpm-deps.nix {
     inherit src version;
