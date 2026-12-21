@@ -56,10 +56,10 @@ let
 in
 python.pkgs.buildPythonApplication (finalAttrs: {
   pname = "kicad-mcp-pro";
-  version = "4.30.4";
+  version = "4.33.1";
   pyproject = true;
 
-  src = pypi "kicad_mcp_pro" finalAttrs.version "sha256-0DJBIFHVcmGQUkvGEYCSINKMGdM646L5idRzKygqQ94=";
+  src = pypi "kicad_mcp_pro" finalAttrs.version "sha256-bDgn0RwkqU4tWrLZdr4UBSENOB4L5iXulf/kXpy8kKY=";
 
   build-system = [ python.pkgs.hatchling ];
 
