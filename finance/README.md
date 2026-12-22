@@ -91,7 +91,7 @@ This flake builds the packages for `x86_64-linux` only.
 | `sso.allowedGroups`  | none                  | Groups that may sign in.                                                                     |
 | `sso.sessionDays`    | `30`                  | Days until a browser has to sign in again.                                                   |
 | `credentialsKeyFile` | `null`                | File with the key that encrypts the provider keys. `null`: no provider can be connected.     |
-| `eodhdKeyFile`       | `null`                | File with the EODHD key. `null`: no daily prices for accounts kept from files.               |
+| `eodhdKeyFile`       | `null`                | File with the EODHD key. `null`: no daily prices for accounts kept from files, and no benchmark. |
 | `backup.enable`      | `true`                | Dumps each night and before a new release.                                                   |
 | `backup.directory`   | `/var/backup/finance` | Where the dumps go.                                                                          |
 | `backup.keepDays`    | `14`                  | Days that a dump is kept.                                                                    |

@@ -192,7 +192,7 @@ in
       type = types.nullOr types.path;
       default = null;
       example = "/run/secrets/finance-eodhd-key";
-      description = "A file with the EODHD key, for daily prices of accounts kept from files. null: no prices.";
+      description = "A file with the EODHD key, for the benchmark and daily prices of accounts kept from files. null: neither.";
     };
 
     backup = {
