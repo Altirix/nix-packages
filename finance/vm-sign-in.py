@@ -69,7 +69,11 @@ def sign_in(name, address):
     started, body = call("POST", f"{FINANCE}/v1/session", {"from": "/"}, client)
     if started.status >= 400:
         sys.exit(f"{started.status} {body}")
-    answer, body = call("GET", body["url"], None, person)
+    # The address is Kanidm's page for a person. The same question at its API needs no HTML read.
+    page = f"{KANIDM}/ui/oauth2?"
+    if not body["url"].startswith(page):
+        sys.exit(f"Finance sent the browser to {body['url']}")
+    answer, body = call("GET", body["url"].replace(page, f"{KANIDM}/oauth2/authorise?", 1), None, person)
     if isinstance(body, dict) and "ConsentRequested" in body:
         consent = urllib.parse.quote(body["ConsentRequested"]["consent_token"])
         answer, body = call("GET", f"{KANIDM}/oauth2/authorise/permit?token={consent}", None, person)

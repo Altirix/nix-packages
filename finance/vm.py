@@ -52,10 +52,11 @@ with subtest("signing in with Kanidm, for the app's group only"):
     machine.succeed("vm-sign-in password ana", "vm-sign-in password ben")
     # Kanidm lets Ben through to the app, whose group Ben is not in.
     answer, cookie = sign_in("ben")
+    assert answer == "303 https://finance.test/?sign-in=not_allowed", answer
     machine.succeed(f"printf %s '{cookie}' > /tmp/cookie")
     machine.fail(request("GET", "/accounts"))
     answer, cookie = sign_in("ana")
-    assert answer.startswith("30"), answer
+    assert answer == "303 https://finance.test/", answer
     machine.succeed(f"printf %s '{cookie}' > /tmp/cookie")
     assert account_names() == []
     machine.succeed(request("GET", "/connections") + " | jq -e .ready")
@@ -95,6 +96,10 @@ with subtest("a restore brings the dump back and keeps what it replaced"):
     assert account_names() == ["First ISA", "Third ISA"]
 
 with subtest("each client is limited by its own address"):
-    codes = [sign_in("198.51.100.2", "wrong") for _ in range(40)]
-    assert "429" in codes, codes
-    assert sign_in("198.51.100.3") == "204"
+    start = (
+        "curl -sS -o /dev/null -w '%{http_code}\\n' -H 'Origin: https://finance.test' -H 'Content-Type: application/json' "
+        f"--data '{{\"from\": \"/\"}}' {url}/v1/session -H 'X-Forwarded-For: "
+    )
+    codes = machine.succeed(f"for _ in $(seq 41); do {start}198.51.100.2'; done").split()
+    assert codes[0] == "200" and codes[-1] == "429", codes
+    assert machine.succeed(f"{start}198.51.100.3'").strip() == "200"

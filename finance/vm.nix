@@ -12,7 +12,8 @@ let
       -addext extendedKeyUsage=serverAuth -keyout $out/key.pem -out $out/cert.pem
   '';
   idmAdminPassword = pkgs.writeText "idm-admin-password" "a made up password for idm_admin";
-  clientSecret = pkgs.writeText "client-secret" "a-made-up-client-secret-for-the-test";
+  # With characters that a client may encode and Kanidm does not decode.
+  clientSecret = pkgs.writeText "client-secret" "a-made-up_client-secret-for-the-test=";
   signIn = pkgs.writeShellScriptBin "vm-sign-in" ''
     export KANIDM_URL=https://idm.test:8443 FINANCE_URL=http://finance.test FINANCE_ORIGIN=https://finance.test
     export IDM_ADMIN_PASSWORD_FILE=${idmAdminPassword} SSL_CERT_FILE=${certificate}/cert.pem
