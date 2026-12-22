@@ -8,7 +8,7 @@ and its web app from a pinned commit. It also has a NixOS module, `services.fina
 | -------------------------- | --------------------------------------------------------------------------------- |
 | `default.nix`              | The source (commit and hash), the pnpm deps hash, and how to bump them.           |
 | `pnpm-deps.nix`            | The pnpm store, one fixed-output fetch shared by the server and the web app.      |
-| `server.nix`               | `finance-server`: the API and the password command.                               |
+| `server.nix`               | `finance-server`: the API.                                                        |
 | `web.nix`                  | `finance-web`: the web app's static files.                                        |
 | `license.nix`              | The licence of both packages.                                                     |
 | `module.nix`               | The NixOS module.                                                                 |
@@ -25,7 +25,6 @@ and its web app from a pinned commit. It also has a NixOS module, `services.fina
 | `finance-backup-release.service` | A dump before the first start of a new release.                                               |
 | `services.postgresql`            | A local database `finance` with a role `finance`. Peer login, so no password exists.          |
 | `services.caddy`                 | A virtual host for your domain. It serves the web app and sends `/v1` to the API.             |
-| `finance-set-password`           | Sets the password of the app. Run it as root.                                                 |
 | `finance-restore`                | Puts a dump back. Run it as root.                                                             |
 
 The module can share a host with `services.balance`. Both use the same PostgreSQL and the same Caddy.
@@ -44,16 +43,32 @@ unit file. The firewall stays closed: open the ports of Caddy yourself.
     enable = true;
     domain = "finance.example.org";
     credentialsKeyFile = "/run/secrets/finance-credentials-key";
+    sso = {
+      issuer = "https://idm.example.org/oauth2/openid/finance";
+      clientSecretFile = "/run/secrets/finance-sso-secret";
+      allowedGroups = [ "finance_users@idm.example.org" ];
+    };
   };
   networking.firewall.allowedTCPPorts = [ 80 443 ];
 }
 ```
 
-Make the key with `openssl rand -base64 32`. Then set the password on the host:
+Make the key with `openssl rand -base64 32`.
 
-```sh
-sudo finance-set-password
-```
+## Sign-in
+
+People sign in with an OpenID Connect provider. There is no other way in: no password and no passkey in the app. When
+the provider does not work, nobody can sign in. Open sessions continue.
+
+At the provider, make a confidential client:
+
+| Setting | Value |
+| --- | --- |
+| Redirect address | `https://<domain>/v1/session/callback` |
+| Scopes | `openid`, `groups` |
+
+`sso.allowedGroups` must have a minimum of one group. Write each group as the `groups` claim of the ID token has it.
+Kanidm writes `name@domain`. Everybody in these groups sees the same data. The host must reach the provider over https.
 
 This flake builds the packages for `x86_64-linux` only.
 
@@ -69,6 +84,12 @@ This flake builds the packages for `x86_64-linux` only.
 | `trustedProxies`     | `[ ]`                 | Addresses of the proxy in front. The limit on failed sign-ins needs the true client address. |
 | `port`               | `8788`                | Port of the API on `127.0.0.1`.                                                              |
 | `logLevel`           | `info`                | Log level of the API.                                                                        |
+| `sso.issuer`         | none                  | The issuer URL of the provider.                                                              |
+| `sso.clientId`       | `finance`             | The client ID at the provider.                                                               |
+| `sso.clientSecretFile` | none                | File with the client secret.                                                                 |
+| `sso.name`           | `SSO`                 | Name of the provider on the sign-in button.                                                  |
+| `sso.allowedGroups`  | none                  | Groups that may sign in.                                                                     |
+| `sso.sessionDays`    | `30`                  | Days until a browser has to sign in again.                                                   |
 | `credentialsKeyFile` | `null`                | File with the key that encrypts the provider keys. `null`: no provider can be connected.     |
 | `eodhdKeyFile`       | `null`                | File with the EODHD key. `null`: no daily prices for accounts kept from files.               |
 | `backup.enable`      | `true`                | Dumps each night and before a new release.                                                   |

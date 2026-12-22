@@ -19,6 +19,11 @@ let
           https = false;
           trustedProxies = [ "192.0.2.1" ];
           credentialsKeyFile = "/run/secrets/finance-credentials-key";
+          sso = {
+            issuer = "https://idm.example.org/oauth2/openid/finance";
+            clientSecretFile = "/run/secrets/finance-sso-secret";
+            allowedGroups = [ "a@idm.example.org" "b@idm.example.org" ];
+          };
         };
       }
     ];
@@ -35,7 +40,10 @@ in
     unit="$api/finance-api.service"
     grep -q '^LoadCredential=CREDENTIALS_KEY:/run/secrets/finance-credentials-key' "$unit"
     grep -q '^Environment="TRUSTED_PROXY_HOPS=2"' "$unit"
-    if grep -q 'CREDENTIALS_KEY=\|EODHD' "$unit"; then exit 1; fi
+    grep -q '^LoadCredential=SSO_CLIENT_SECRET:/run/secrets/finance-sso-secret' "$unit"
+    grep -q '^Environment="SSO_ISSUER=https://idm.example.org/oauth2/openid/finance"' "$unit"
+    grep -q '^Environment="SSO_ALLOWED_GROUPS=a@idm.example.org,b@idm.example.org"' "$unit"
+    if grep -q 'CREDENTIALS_KEY=\|CLIENT_SECRET=\|EODHD' "$unit"; then exit 1; fi
 
     caddy adapt --config "$caddyConfig" --adapter caddyfile > adapted.json
     grep -q 'Content-Security-Policy' adapted.json

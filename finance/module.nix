@@ -1,5 +1,5 @@
 # services.finance: Finance on NixOS. The API as a systemd unit, Postgres on the same host, Caddy in front, a nightly dump
-# of the database, and `finance-set-password` and `finance-restore` on the system path. Exported by flake.nix as
+# of the database, and `finance-restore` on the system path. People sign in with an OpenID Connect provider. Exported by flake.nix as
 # nixosModules.finance; `self` gives the default packages. It can share a host with services.balance. See README.md.
 { self }:
 { config, lib, pkgs, ... }:
@@ -18,6 +18,7 @@ let
   credentials = lib.filterAttrs (_: file: file != null) {
     CREDENTIALS_KEY = cfg.credentialsKeyFile;
     EODHD_API_KEY = cfg.eodhdKeyFile;
+    SSO_CLIENT_SECRET = cfg.sso.clientSecretFile;
   };
   startApi = pkgs.writeShellScript "finance-api-start" ''
     set -eu
@@ -90,18 +91,6 @@ let
     text = builtins.readFile ./restore.sh;
   };
 
-  setPassword = pkgs.writeShellApplication {
-    name = "finance-set-password";
-    runtimeInputs = [ pkgs.coreutils pkgs.util-linux ];
-    text = ''
-      if [ "$(id -u)" != 0 ]; then
-        echo "run it as root: sudo finance-set-password" >&2
-        exit 2
-      fi
-      exec runuser -u ${name} -- env DATABASE_URL=${lib.escapeShellArg databaseUrl} \
-        ${lib.getExe' cfg.package "finance-set-password"}
-    '';
-  };
 in
 {
   options.services.finance = {
@@ -151,6 +140,43 @@ in
       type = types.enum [ "debug" "info" "warn" "error" "silent" ];
       default = "info";
       description = "Log level of the API.";
+    };
+
+    # The only way in. Register https://<domain>/v1/session/callback at the provider.
+    sso = {
+      issuer = mkOption {
+        type = types.str;
+        example = "https://idm.example.org/oauth2/openid/finance";
+        description = "The issuer URL. The API reads <issuer>/.well-known/openid-configuration, over https.";
+      };
+      clientId = mkOption {
+        type = types.str;
+        default = "finance";
+        description = "The client ID at the provider.";
+      };
+      clientSecretFile = mkOption {
+        type = types.path;
+        example = "/run/secrets/finance-sso-secret";
+        description = "A file with the client secret.";
+      };
+      name = mkOption {
+        type = types.str;
+        default = "SSO";
+        example = "Kanidm";
+        description = "The name of the provider on the sign-in button.";
+      };
+      allowedGroups = mkOption {
+        type = types.nonEmptyListOf types.str;
+        example = [ "finance_users@idm.example.org" ];
+        description = ''
+          Groups that may sign in, as the ID token's `groups` claim has them. Everybody in them sees the same data.
+        '';
+      };
+      sessionDays = mkOption {
+        type = types.ints.positive;
+        default = 30;
+        description = "Days until a browser has to sign in again.";
+      };
     };
 
     credentialsKeyFile = mkOption {
@@ -215,8 +241,6 @@ in
         ];
       };
 
-      environment.systemPackages = [ setPassword ];
-
       systemd.services.finance-api = {
         description = "Finance API";
         wantedBy = [ "multi-user.target" ];
@@ -232,6 +256,11 @@ in
           # Caddy, and the proxy in front of it.
           TRUSTED_PROXY_HOPS = if cfg.trustedProxies == [ ] then "1" else "2";
           LOG_LEVEL = cfg.logLevel;
+          SSO_ISSUER = cfg.sso.issuer;
+          SSO_CLIENT_ID = cfg.sso.clientId;
+          SSO_NAME = cfg.sso.name;
+          SSO_ALLOWED_GROUPS = lib.concatStringsSep "," cfg.sso.allowedGroups;
+          SSO_SESSION_DAYS = toString cfg.sso.sessionDays;
         };
         path = [ pkgs.curl ];
         serviceConfig = hardening // {

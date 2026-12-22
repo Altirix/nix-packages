@@ -39,7 +39,6 @@ stdenv.mkDerivation {
         --add-flags "--import tsx $2"
     }
     wrap finance-api src/main.ts
-    wrap finance-set-password src/auth/set-password.ts
 
     runHook postInstall
   '';
