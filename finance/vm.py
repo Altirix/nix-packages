@@ -1,7 +1,6 @@
 import json
 
 url = "http://finance.test"
-password = "a password for the test"
 
 
 def request(method, path, body=None, client="198.51.100.1", output="-"):
@@ -12,16 +11,10 @@ def request(method, path, body=None, client="198.51.100.1", output="-"):
     )
 
 
-def sign_in(client="198.51.100.1", secret=password):
-    body = json.dumps({"password": secret})
-    return machine.succeed(
-        f"curl -sS -o /dev/null -D /tmp/headers -w '%{{http_code}}' -H 'X-Forwarded-For: {client}' "
-        f"-H 'Content-Type: application/json' --data '{body}' {url}/v1/session"
-    ).strip()
-
-
-def keep_cookie():
-    machine.succeed("sed -n 's/^[Ss]et-[Cc]ookie: \\([^;]*\\).*/\\1/p' /tmp/headers | tr -d '\\r' > /tmp/cookie")
+def sign_in(name, client="198.51.100.1"):
+    """Signs in through Kanidm: the status and place of the last answer, and the cookies it set."""
+    answer, cookie = machine.succeed(f"vm-sign-in sign-in {name} {client}").rstrip("\n").split("\n")
+    return answer, cookie
 
 
 def account_names():
@@ -42,6 +35,7 @@ def dumps():
 machine.wait_for_unit("finance-api.service", timeout=1800)
 machine.wait_for_unit("balance-api.service", timeout=1800)
 machine.wait_for_unit("caddy.service")
+machine.wait_for_unit("kanidm.service", timeout=1800)
 
 with subtest("each name reaches its own app"):
     assert "<title>Finance</title>" in machine.succeed(f"curl -fsS {url}/")
@@ -53,11 +47,16 @@ with subtest("each name reaches its own app"):
     assert "<title>Finance</title>" not in machine.succeed("curl -fsS http://balance.test/")
     machine.fail(f"curl -fsS {url}/assets/none.js")
 
-with subtest("the password command, then signing in"):
-    machine.succeed(f"printf '%s\\n%s\\n' '{password}' '{password}' | finance-set-password")
-    code = sign_in()
-    assert code == "204", code
-    keep_cookie()
+with subtest("signing in with Kanidm, for the app's group only"):
+    machine.succeed(f"curl -fsS {url}/v1/session | jq -e '.signedIn == false and .provider == \"Kanidm\"'")
+    machine.succeed("vm-sign-in password ana", "vm-sign-in password ben")
+    # Kanidm lets Ben through to the app, whose group Ben is not in.
+    answer, cookie = sign_in("ben")
+    machine.succeed(f"printf %s '{cookie}' > /tmp/cookie")
+    machine.fail(request("GET", "/accounts"))
+    answer, cookie = sign_in("ana")
+    assert answer.startswith("30"), answer
+    machine.succeed(f"printf %s '{cookie}' > /tmp/cookie")
     assert account_names() == []
     machine.succeed(request("GET", "/connections") + " | jq -e .ready")
 

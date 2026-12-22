@@ -1,8 +1,24 @@
 # NixOS VM test of services.finance on one host with services.balance, both behind a proxy, as nix-config runs them: each
-# name reaches its own app, the password command, an export, the limit on failed sign-ins for each client, and the
-# backup, made nightly and before a release, put back with finance-restore. Not a flake check, as balance/vm.nix:
+# name reaches its own app, sign-in with a real Kanidm for its group only, an export, the limit on sign-ins for each
+# client, and the backup, made nightly and before a release, put back with finance-restore. Not a flake check, as balance/vm.nix:
 # nix build -L .#finance-vm-test (flake.nix).
 { self, pkgs }:
+let
+  # Made for this test, as is every secret here.
+  certificate = pkgs.runCommand "idm-test-certificate" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+    mkdir $out
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500 -subj /CN=idm.test \
+      -addext subjectAltName=DNS:idm.test -addext basicConstraints=critical,CA:FALSE \
+      -addext extendedKeyUsage=serverAuth -keyout $out/key.pem -out $out/cert.pem
+  '';
+  idmAdminPassword = pkgs.writeText "idm-admin-password" "a made up password for idm_admin";
+  clientSecret = pkgs.writeText "client-secret" "a-made-up-client-secret-for-the-test";
+  signIn = pkgs.writeShellScriptBin "vm-sign-in" ''
+    export KANIDM_URL=https://idm.test:8443 FINANCE_URL=http://finance.test FINANCE_ORIGIN=https://finance.test
+    export IDM_ADMIN_PASSWORD_FILE=${idmAdminPassword} SSL_CERT_FILE=${certificate}/cert.pem
+    exec ${pkgs.python3.interpreter} ${./vm-sign-in.py} "$@"
+  '';
+in
 pkgs.testers.runNixOSTest {
   name = "finance";
 
@@ -27,18 +43,66 @@ pkgs.testers.runNixOSTest {
         domain = "finance.test";
         https = false;
         trustedProxies = [ "127.0.0.1" ];
-        # Made for this test.
+        sso = {
+          issuer = "https://idm.test:8443/oauth2/openid/finance";
+          clientSecretFile = clientSecret;
+          name = "Kanidm";
+          allowedGroups = [ "finance_users@idm.test" ];
+        };
         credentialsKeyFile = pkgs.writeText "key" "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
       };
-      networking.hosts."127.0.0.1" = [ "balance.test" "finance.test" ];
+      networking.hosts."127.0.0.1" = [ "balance.test" "finance.test" "idm.test" ];
+      systemd.services.finance-api.environment.NODE_EXTRA_CA_CERTS = "${certificate}/cert.pem";
 
-      environment.systemPackages = [ pkgs.curl pkgs.jq pkgs.unzip ];
+      # The client as nix-config's homelab.sso.server makes it. Ana is in the app's group. Ben only has the client's
+      # scopes, so the app itself has to refuse them.
+      services.kanidm = {
+        package = pkgs.kanidm_1_12.withSecretProvisioning;
+        server = {
+          enable = true;
+          settings = {
+            domain = "idm.test";
+            origin = "https://idm.test:8443";
+            bindaddress = "127.0.0.1:8443";
+            tls_chain = "${certificate}/cert.pem";
+            tls_key = "${certificate}/key.pem";
+          };
+        };
+        provision = {
+          enable = true;
+          instanceUrl = "https://localhost:8443";
+          idmAdminPasswordFile = idmAdminPassword;
+          groups = {
+            finance_users = { };
+            others = { };
+          };
+          persons.ana = {
+            displayName = "Ana";
+            groups = [ "finance_users" ];
+          };
+          persons.ben = {
+            displayName = "Ben";
+            groups = [ "others" ];
+          };
+          systems.oauth2.finance = {
+            displayName = "Finance";
+            originUrl = "https://finance.test/v1/session/callback";
+            originLanding = "https://finance.test/";
+            basicSecretFile = clientSecret;
+            scopeMaps.finance_users = [ "openid" "groups" ];
+            scopeMaps.others = [ "openid" "groups" ];
+          };
+        };
+      };
+
+      environment.systemPackages = [ pkgs.curl pkgs.jq pkgs.unzip signIn ];
 
       # Without KVM, initdb and Node's start outlast their timeouts.
       systemd.services.postgresql.serviceConfig.TimeoutStartSec = lib.mkForce "15min";
+      systemd.services.kanidm.serviceConfig.TimeoutStartSec = lib.mkForce "15min";
       systemd.services.balance-api.serviceConfig.TimeoutStartSec = lib.mkForce "15min";
       systemd.services.finance-api.serviceConfig.TimeoutStartSec = lib.mkForce "15min";
-      virtualisation.memorySize = 2048;
+      virtualisation.memorySize = 3072;
       virtualisation.cores = 2;
     };
 

@@ -14,7 +14,7 @@ and its web app from a pinned commit. It also has a NixOS module, `services.fina
 | `module.nix`               | The NixOS module.                                                                 |
 | `backup.sh`, `restore.sh`  | The dump of the database, and the command that puts one back.                     |
 | `checks.nix`               | The module check (a flake check, so CI runs it).                                  |
-| `vm.nix`, `vm.py`          | The NixOS VM test. Not a flake check: `nix build -L .#finance-vm-test`.           |
+| `vm.nix`, `vm.py`, `vm-sign-in.py` | The NixOS VM test, with a Kanidm. Not a flake check: `nix build -L .#finance-vm-test`.           |
 
 ## What you get
 
