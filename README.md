@@ -2,20 +2,21 @@
 
 The packages [nix-config](https://github.com/Altirix/nix-config) runs that nixpkgs lacks or has too old: KiCad's
 development branch and the MCP server built against it, REA with its Ghidra, the smaller MCP servers, Switchboard, and Balance
-with its NixOS module. They build
+and Finance with their NixOS modules. They build
 here, on their own CI, and land in the lab's attic cache, so nix-config's hosts and checks pull them instead of
 compiling KiCad on every change.
 
 ## Layout
 
 ```
-flake.nix       packages.x86_64-linux.*, nixosModules.{balance,switchboard,vgpu-host,vgpu-guest}, and checks: every package, Balance's and vGPU's checks, lint
+flake.nix       packages.x86_64-linux.*, nixosModules.{balance,finance,switchboard,vgpu-host,vgpu-guest}, and checks: every package, Balance's, Finance's and vGPU's checks, lint
 packages.nix    every package and what it's built with
 kicad/          kicad-master, kicad-mcp-pro (+ its Python set, kicad-python), kicad-routing-tools
 rea/            rea, rea-static, ghidra (12.2 with ARCompact)
 mcp/            delegate-mcp, digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, narsil-mcp, paperless-mcp, routeros-export-mcp, supergateway
 web/            agentgateway
 balance/        balance-server, balance-web, the NixOS module services.balance, its checks and VM test (README.md)
+finance/        finance-server, finance-web, the NixOS module services.finance, its check and VM test (README.md)
 switchboard/    switchboard and services.switchboard from upstream's repo, a flake input at a release tag (README.md)
 vgpu/           the NVIDIA vGPU driver's build as NixOS modules, no driver (README.md)
 checks/         the lint check: deadnix, statix, shellcheck, ruff, actionlint, doc links
@@ -62,6 +63,9 @@ Then, in a host:
 By default, Postgres, the attachment folder, and Caddy with its certificate are on the host. Each secret option takes
 a file path, never a value. [balance/README.md](balance/README.md) has all options. The settings of the lab are in
 nix-config (`modules/services/balance`).
+
+`finance/` has `services.finance` in the same way, with nightly dumps of its database.
+[finance/README.md](finance/README.md) has the options and how to put a dump back.
 
 ## vGPU
 
@@ -188,8 +192,8 @@ or the newest commit of a branch) and lists them all in the job summary. Behind 
   servers, whose `package-lock.json` moves to the release's commit too). CI builds it; a patch that no longer applies
   or a dependency that moved fails there, and gets fixed on the branch.
 - an issue labelled `upstream`, for the rest: KiCad master (moves with kicad-python), Ghidra (its ARCompact patches),
-  KiCadRoutingTools (a cargo hash of its own), fdfdb (data that may change format) and Balance (a pnpm deps hash that
-  moves with its lockfile).
+  KiCadRoutingTools (a cargo hash of its own), fdfdb (data that may change format), Balance and Finance (a pnpm deps hash
+  that moves with the lockfile).
 
 Both are refreshed, not duplicated, when upstream moves again. To check now:
 

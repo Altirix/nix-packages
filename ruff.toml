@@ -9,3 +9,5 @@ ignore = ["E501"]
 # The CI scripts run nix, git and gh by name, with arguments they build themselves.
 [lint.per-file-ignores]
 ".github/scripts/*.py" = ["S603", "S607"]
+# A NixOS test script asserts, and its driver defines `machine` and `subtest`. Its password is made up.
+"finance/vm.py" = ["F821", "S101", "S105", "S108"]

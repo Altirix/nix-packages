@@ -32,4 +32,7 @@ rec {
 
   # Balance, the bill splitting server, and its web app: one source and one pnpm store for both (balance/default.nix).
   inherit (callPackage ./balance { }) balance-server balance-web;
+
+  # Finance, the investments app, built the same way (finance/default.nix).
+  inherit (callPackage ./finance { }) finance-server finance-web;
 }

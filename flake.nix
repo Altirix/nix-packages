@@ -24,6 +24,9 @@
       # services.balance, defaulting to this flake's balance-server and balance-web (balance/README.md).
       nixosModules.balance = import ./balance/module.nix { inherit self; };
 
+      # services.finance, likewise (finance/README.md).
+      nixosModules.finance = import ./finance/module.nix { inherit self; };
+
       # services.switchboard: upstream's module, defaulting to this flake's switchboard (switchboard/README.md).
       nixosModules.switchboard = { lib, pkgs, ... }: {
         imports = [ "${switchboard}/nix/module.nix" ];
@@ -36,16 +39,20 @@
       nixosModules.vgpu-guest = import ./vgpu/module.nix true;
 
       # Every package is a check, so CI builds each in its own job and caches it, with the lint check and Balance's
-      # smoke and module checks beside them.
+      # and Finance's own checks beside them.
       checks.${system} = self.packages.${system}
         // import ./balance/checks.nix { inherit self pkgs nixpkgs; }
+        // import ./finance/checks.nix { inherit self pkgs nixpkgs; }
         // import ./vgpu/checks.nix { inherit self pkgs nixpkgs; }
         // {
         lint = import ./checks/lint.nix { inherit self pkgs; };
       };
 
-      # Balance's NixOS VM test: not a check, CI's runners would take it slowly without KVM. Here rather than under an
-      # output of its own, which `nix flake check` would warn about. nix build -L .#balance-vm-test
-      legacyPackages.${system}.balance-vm-test = import ./balance/vm.nix { inherit self pkgs; };
+      # The NixOS VM tests of Balance and Finance: not checks, CI's runners would take them slowly without KVM. Here rather
+      # than under an output of their own, which `nix flake check` would warn about. nix build -L .#balance-vm-test
+      legacyPackages.${system} = {
+        balance-vm-test = import ./balance/vm.nix { inherit self pkgs; };
+        finance-vm-test = import ./finance/vm.nix { inherit self pkgs; };
+      };
     };
 }
