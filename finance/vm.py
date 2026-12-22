@@ -103,3 +103,7 @@ with subtest("each client is limited by its own address"):
     codes = machine.succeed(f"for _ in $(seq 41); do {start}198.51.100.2'; done").split()
     assert codes[0] == "200" and codes[-1] == "429", codes
     assert machine.succeed(f"{start}198.51.100.3'").strip() == "200"
+
+# For whoever sizes a host: what each service holds, after some use.
+units = "finance-api balance-api balance-worker postgresql caddy"
+machine.log(machine.succeed(f"free -m; systemctl show {units} --property=Id,MemoryCurrent,MemoryPeak"))
