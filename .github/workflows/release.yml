@@ -52,9 +52,9 @@ jobs:
         run: echo "checks=$(.github/scripts/list-checks.sh)" >> "$GITHUB_OUTPUT"
 
   check:
-    name: ${{ matrix.check }}
+    name: ${{ matrix.name }}
     needs: list
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     # KiCad from source is the long one, an hour or two on a hosted runner when the cache doesn't have it.
     timeout-minutes: 300
     strategy:
@@ -78,15 +78,15 @@ jobs:
             ${{ vars.ATTIC_PUBLIC_KEY && format('extra-trusted-public-keys = {0}', vars.ATTIC_PUBLIC_KEY) || '' }}
       - name: Build
         env:
-          CHECK: ${{ matrix.check }}
-        run: nix build -L --no-link ".#checks.x86_64-linux.$CHECK"
+          CHECK: ${{ matrix.system }}.${{ matrix.check }}
+        run: nix build -L --no-link ".#checks.$CHECK"
       # Also after a failed build, what did build is kept.
       - name: Push to the cache
         if: ${{ !cancelled() }}
         # An upload that stalls must not hold the job until its own limit.
         timeout-minutes: 20
         env:
-          CHECK: ${{ matrix.check }}
+          CHECK: ${{ matrix.system }}.${{ matrix.check }}
           ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
         run: .github/scripts/cache-push.sh
 

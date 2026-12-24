@@ -16,7 +16,7 @@ nix build --inputs-from . nixpkgs#attic-client --out-link "$RUNNER_TEMP/attic"
 attic="$RUNNER_TEMP/attic/bin/attic"
 "$attic" login lab "$ATTIC_SERVER" "$ATTIC_TOKEN"
 
-drv="$(nix path-info --derivation ".#checks.x86_64-linux.$CHECK")"
+drv="$(nix path-info --derivation ".#checks.$CHECK")"
 nix-store --query --requisites --include-outputs "$drv" | grep -v '\.drv$' \
   | xargs --no-run-if-empty nix path-info --json \
   | jq -r '(if type == "array" then .[] else to_entries[] | .value + {path: .key} end)

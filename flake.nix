@@ -28,6 +28,10 @@
         contexthole = pkgs.callPackage ./contexthole { src = contexthole; };
       };
 
+      # The trap may run on an ARM server (contexthole/README.md). The only package here for another system than x86_64.
+      packages.aarch64-linux.contexthole =
+        nixpkgs.legacyPackages.aarch64-linux.callPackage ./contexthole { src = contexthole; };
+
       # services.balance, defaulting to this flake's balance-server and balance-web (balance/README.md).
       nixosModules.balance = import ./balance/module.nix { inherit self; };
 
@@ -60,6 +64,7 @@
         // {
         lint = import ./checks/lint.nix { inherit self pkgs; };
       };
+      checks.aarch64-linux = self.packages.aarch64-linux;
 
       # The NixOS VM tests of Balance and Finance: not checks, CI's runners would take them slowly without KVM. Here rather
       # than under an output of their own, which `nix flake check` would warn about. nix build -L .#balance-vm-test
