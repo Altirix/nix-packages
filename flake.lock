@@ -1,5 +1,26 @@
 {
   "nodes": {
+    "contexthole": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798106186,
+        "narHash": "sha256-1bkYBJA9B/hWG3jL+6mv5y8f8ITBRfcdNtmE/W4aJxQ=",
+        "owner": "Altirix",
+        "repo": "ContextHole",
+        "rev": "c4e8be7102e56c195cc80e121231b311e785016f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Altirix",
+        "repo": "ContextHole",
+        "rev": "c4e8be7102e56c195cc80e121231b311e785016f",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1797089183,
@@ -18,6 +39,7 @@
     },
     "root": {
       "inputs": {
+        "contexthole": "contexthole",
         "nixpkgs": "nixpkgs",
         "switchboard": "switchboard"
       }
