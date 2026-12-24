@@ -13,7 +13,7 @@
 
   # ContextHole's package and module live in its own repo too, pinned to the commit of v0.1.0 (contexthole/README.md).
   inputs.contexthole = {
-    url = "github:Altirix/ContextHole/c4e8be7102e56c195cc80e121231b311e785016f";
+    url = "github:Altirix/ContextHole/05059cf56a903fb71e6e0fd1bafebda47466d042";
     inputs.nixpkgs.follows = "nixpkgs";
   };
 
