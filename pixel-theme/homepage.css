@@ -20,6 +20,16 @@ body, body * { font-family: Pragmasevka, monospace !important; }
 
 #__next, #page_wrapper, #inner_wrapper, #page_container { background: none !important; }
 
+/* The picture is darker here than on the sign-in page: there is more to read. ::after is above the canvas. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: rgb(11 12 9 / 0.5);
+}
+
 /* Square cards in a two-step frame. */
 .service-card {
   background: var(--px-card) !important;
