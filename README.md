@@ -9,7 +9,7 @@ compiling KiCad on every change.
 ## Layout
 
 ```
-flake.nix       packages.x86_64-linux.*, nixosModules.{balance,contexthole,finance,switchboard,vgpu-host,vgpu-guest}, and checks: every package, Balance's, Finance's and vGPU's checks, lint
+flake.nix       packages.x86_64-linux.*, packages.aarch64-linux.contexthole, nixosModules.{balance,contexthole,finance,switchboard,vgpu-host,vgpu-guest}, and checks: every package, Balance's, Finance's and vGPU's checks, lint
 packages.nix    every package and what it's built with
 kicad/          kicad-master, kicad-mcp-pro (+ its Python set, kicad-python), kicad-routing-tools
 rea/            rea, rea-static, ghidra (12.2 with ARCompact)
@@ -160,7 +160,7 @@ Two workflows. Both end in a job named `checks-passed`, which fails when any oth
 | Workflow | Runs on | Does | Time |
 |---|---|---|---|
 | `checks.yml` | each pull request | evaluates every output, builds the checks in `.github/ci.json` `quick` | a few minutes |
-| `release.yml` | each push to `main`; by hand on a branch | builds every check in `checks.x86_64-linux`, each in its own job, and pushes what built to the cache | under an hour from the cache, KiCad from source takes longer |
+| `release.yml` | each push to `main`; by hand on a branch | builds every check, each in its own job (the one for aarch64 on an ARM runner), and pushes what built to the cache | under an hour from the cache, KiCad from source takes longer |
 
 A pull request runs only the fast checks. A package that evaluates but does not build fails on `main`. To build
 everything before a merge, start `release.yml` on the branch:
