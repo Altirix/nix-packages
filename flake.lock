@@ -7,17 +7,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798127507,
-        "narHash": "sha256-nzFuk90tWlDg4QXRuAOq0fWJTmGEqI9rl+Zp6N6aJqo=",
+        "lastModified": 1798131649,
+        "narHash": "sha256-Kx1V0dVVuL1XrIBRQOodSxUd+WsmquDVnAdvucd7PR8=",
         "owner": "Altirix",
         "repo": "ContextHole",
-        "rev": "05059cf56a903fb71e6e0fd1bafebda47466d042",
+        "rev": "a1c88d658dc1308c7c1fa173069f04eb28061457",
         "type": "github"
       },
       "original": {
         "owner": "Altirix",
         "repo": "ContextHole",
-        "rev": "05059cf56a903fb71e6e0fd1bafebda47466d042",
+        "rev": "a1c88d658dc1308c7c1fa173069f04eb28061457",
         "type": "github"
       }
     },
