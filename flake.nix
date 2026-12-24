@@ -1,5 +1,5 @@
 {
-  description = "Packages for the homelab (Altirix/nix-config): KiCad master, REA and Ghidra, MCP servers, Balance, Switchboard, ContextHole, the vGPU driver build";
+  description = "Packages for the homelab (Altirix/nix-config): KiCad master, REA and Ghidra, MCP servers, Balance, Switchboard, ContextHole, the pixel theme, the vGPU driver build";
 
   # Pinned on its own rather than following nix-config's: what CI builds and pushes to the cache is only what a host
   # asks for while both come from this repo's nixpkgs. flake.lock is updated weekly (.github/workflows).
@@ -26,6 +26,8 @@
       packages.${system} = import ./packages.nix pkgs // {
         switchboard = pkgs.callPackage ./switchboard { src = switchboard; };
         contexthole = pkgs.callPackage ./contexthole { src = contexthole; };
+        # Its font is Switchboard's.
+        pixel-theme = pkgs.callPackage ./pixel-theme { inherit switchboard; };
       };
 
       # The trap may run on an ARM server (contexthole/README.md). The only package here for another system than x86_64.

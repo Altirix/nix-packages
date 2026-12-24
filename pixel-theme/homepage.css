@@ -1,0 +1,72 @@
+/* home.peacocks.me (Homepage 2.8) in the pixel style. Loaded after nix-config's custom.css, which gives the tiles
+   their size on a phone. The background is background.js's canvas. */
+@font-face { font-family: Pragmasevka; font-weight: 400; src: url(/look/fonts/pragmasevka-regular.woff2) format("woff2"); }
+@font-face { font-family: Pragmasevka; font-weight: 700; src: url(/look/fonts/pragmasevka-bold.woff2) format("woff2"); }
+
+:root {
+  --px-page: #0b0c09;
+  --px-card: #1f211c;
+  --px-hover: #2a2c26;
+  --px-ink: #ecede7;
+  --px-muted: #a3a599;
+  --px-frame: #475569;
+  --px-accent: #cbd5e1;
+}
+
+html { background: var(--px-page) !important; }
+body { background: none !important; }
+
+body, body * { font-family: Pragmasevka, monospace !important; }
+
+#__next, #page_wrapper, #inner_wrapper, #page_container { background: none !important; }
+
+/* Square cards in a two-step frame. */
+.service-card {
+  background: var(--px-card) !important;
+  color: var(--px-ink) !important;
+  border-radius: 0 !important;
+  margin: 4px 4px 14px !important;
+  height: calc(100% - 18px) !important;
+  box-shadow: 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-frame) !important;
+}
+.service-card:hover { box-shadow: 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-accent) !important; }
+
+/* The tiles are buttons: a lit top edge, a shaded bottom, filled like the sign-in button under the pointer, and they go
+   down when pressed. */
+[id^="tile-"] .service-card {
+  background: var(--px-hover) !important;
+  box-shadow: inset 0 2px #4a4d44, inset 0 -4px #131411, 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-frame) !important;
+  transition: none !important;
+  padding-bottom: 6px !important;
+}
+[id^="tile-"] .service-name { font-weight: 700; }
+[id^="tile-"] .service-card:is(:hover, :focus-within) {
+  background: var(--px-accent) !important;
+  color: #131411 !important;
+  box-shadow: inset 0 2px #fff, inset 0 -4px #94a3b8, 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-accent) !important;
+}
+[id^="tile-"] .service-card:is(:hover, :focus-within) .service-description { color: #334155 !important; }
+[id^="tile-"] .service-card:is(:hover, :focus-within) .service-icon img:is([src*="/icons/mdi-"], [src$="/part-db.svg"], [src$="/victoriametrics.svg"]) { filter: none; }
+[id^="tile-"] .service-card:active { transform: translateY(2px); box-shadow: inset 0 2px #94a3b8, 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-accent) !important; }
+.service-description { color: var(--px-muted) !important; font-weight: 400 !important; }
+
+/* Headings sit on the picture. */
+.service-group-name {
+  background: var(--px-page);
+  color: var(--px-ink) !important;
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+  padding: 2px 8px;
+  margin-left: 4px;
+}
+
+.service-block, .service-container > div > div, .service-container > div > a {
+  background: var(--px-page) !important;
+  border-radius: 0 !important;
+}
+.service-block-value { font-size: 1rem !important; font-weight: 700 !important; }
+.service-block-label { color: var(--px-muted); opacity: 1 !important; font-weight: 400 !important; letter-spacing: 0 !important; font-size: 0.6875rem !important; }
+.service-container .font-thin { font-weight: 400 !important; }
+
+/* Square lamps for the dots. */
+.site-monitor-status > div { border-radius: 0 !important; }

@@ -1,0 +1,182 @@
+/* Kanidm's sign-in page in the look of the lab (README.md), served as its /pkg/override.css. The colours are
+   Switchboard's: the page is dark in both themes, the card follows the system. No script runs here: what moves is an
+   animated picture, and what reacts to you is CSS. */
+@font-face {
+  font-family: Pragmasevka;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/look/fonts/pragmasevka-regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: Pragmasevka;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/look/fonts/pragmasevka-bold.woff2") format("woff2");
+}
+
+:root {
+  --look-card: #fff;
+  --look-text: #171814;
+  --look-field: #eaeae6;
+  --look-line: #7d7f76;
+  --look-accent: #475569;
+  --look-accent-hover: #334155;
+  --look-on-accent: #fff;
+  --look-night: #0b0c09;
+}
+[data-bs-theme="dark"] {
+  --look-card: #1f211c;
+  --look-text: #ecede7;
+  --look-field: #2a2c26;
+  --look-line: #8b8e82;
+  --look-accent: #cbd5e1;
+  --look-accent-hover: #e2e8f0;
+  --look-on-accent: #131411;
+}
+
+body {
+  font-family: Pragmasevka, ui-monospace, monospace;
+}
+
+/* Only the pages with the sign-in form, not the profile. */
+body:has(.form-signin) {
+  background: var(--look-night);
+  font-size: 14px;
+}
+body:has(.form-signin)::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  /* 640x360, 4 CSS pixels for each of its pixels. */
+  background: var(--look-night) url("/look/random/background.png") center / 2560px 1440px no-repeat;
+  image-rendering: pixelated;
+  transition: filter 0.6s;
+}
+@media (min-width: 2561px), (min-height: 1441px) {
+  body:has(.form-signin)::before {
+    background-size: 5120px 2880px;
+  }
+}
+
+.form-signin {
+  width: min(360px, calc(100% - 32px));
+  padding: 24px 36px 20px;
+  background: var(--look-card);
+  color: var(--look-text);
+  box-shadow: 0 0 0 4px var(--look-night), 0 0 0 8px var(--look-accent), 0 0 0 12px var(--look-night);
+}
+.form-signin > div:last-child {
+  width: 100%;
+}
+.form-signin h3 {
+  margin: 8px 0 20px;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* A crab of 40x28 in place of Kanidm's. */
+.form-signin .kanidm_logo {
+  content: url("/look/random/crab.png");
+  width: 160px;
+  height: 112px;
+  margin-top: -16px;
+  image-rendering: pixelated;
+}
+
+.form-signin .form-control {
+  min-height: 40px;
+  border: 0;
+  border-bottom: 1px solid var(--look-line);
+  border-radius: 0;
+  background: var(--look-field);
+  color: var(--look-text);
+  font-size: 14px;
+}
+.form-signin :is(.btn-primary, .btn-success) {
+  --bs-btn-bg: var(--look-accent);
+  --bs-btn-border-color: var(--look-accent);
+  --bs-btn-color: var(--look-on-accent);
+  --bs-btn-hover-bg: var(--look-accent-hover);
+  --bs-btn-hover-border-color: var(--look-accent-hover);
+  --bs-btn-hover-color: var(--look-on-accent);
+  --bs-btn-active-bg: var(--look-accent-hover);
+  --bs-btn-active-border-color: var(--look-accent-hover);
+  --bs-btn-active-color: var(--look-on-accent);
+  width: 100%;
+  min-height: 40px;
+  border-radius: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.form-signin .form-check-input:checked {
+  border-color: var(--look-accent);
+  background-color: var(--look-accent);
+}
+.form-signin :is(.form-control, .form-check-input):focus,
+.form-signin .btn:focus-visible {
+  outline: 2px solid var(--look-accent);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+body:has(.form-signin) .footer {
+  margin-top: 0 !important;
+  background: none !important;
+  font-size: 12px;
+}
+body:has(.form-signin) .footer span {
+  padding: 4px 8px;
+  background: var(--look-night);
+}
+body:has(.form-signin) .footer * {
+  color: #a3a599 !important;
+}
+
+/* What you do: the crab hops once there is something in the field, and holds still and looks up at the button. The
+   background brightens with it. A refused sign-in shakes the crab and drains
+   the colour: Kanidm shows an alert, or its "Login Failed" page, a <main> within the form's. */
+@media (prefers-reduced-motion: no-preference) {
+  .form-signin:has(.form-control:not(.d-none):valid) .kanidm_logo {
+    animation: look-hop 0.45s steps(4) 2;
+  }
+  .form-signin:has(.btn-primary:is(:hover, :focus-visible)) .kanidm_logo {
+    transform: translateY(-8px);
+  }
+  .form-signin:has(.alert-danger, main) .kanidm_logo {
+    animation: look-shake 0.5s steps(5) 2;
+  }
+  body:has(.form-signin .form-control:not(.d-none):valid)::before {
+    filter: brightness(1.2) saturate(1.1);
+  }
+  body:has(.form-signin .btn-primary:is(:hover, :focus-visible))::before {
+    filter: brightness(1.4) saturate(1.2);
+  }
+  body:has(.form-signin :is(.alert-danger, main))::before {
+    filter: grayscale(0.7) brightness(0.8);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:has(.form-signin)::before {
+    background-image: url("/look/random/still/background.png");
+    transition: none;
+  }
+  .form-signin .kanidm_logo {
+    content: url("/look/random/still/crab.png");
+  }
+}
+
+@keyframes look-hop {
+  50% {
+    transform: translateY(-16px);
+  }
+}
+@keyframes look-shake {
+  25% {
+    transform: translateX(-12px);
+  }
+  75% {
+    transform: translateX(12px);
+  }
+}

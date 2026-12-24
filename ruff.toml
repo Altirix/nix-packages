@@ -13,3 +13,5 @@ ignore = ["E501"]
 # the test's own servers.
 "finance/vm.py" = ["F821", "S101", "S108"]
 "finance/vm-sign-in.py" = ["S105", "S310"]
+# Pictures, the same ones every time, not secrets.
+"pixel-theme/draw.py" = ["S311"]
