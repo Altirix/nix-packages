@@ -1,7 +1,7 @@
 {
   "background": {
     "hole": { "weight": 11.5, "bend": 1, "glow": 0.3 },
-    "galaxy": { "weight": 11.5, "bend": 0.8, "glow": 0.5 },
+    "galaxy": { "weight": 11.5, "bend": 0.8, "glow": 0.5, "frameMs": 190 },
     "peacock": { "weight": 11.5, "bend": 0.2, "glow": 0.8 },
     "racks": { "weight": 11.5, "bend": 0, "glow": 1.4 },
     "mountains": { "weight": 11.5, "bend": 0, "glow": 0.9 },
@@ -9,7 +9,9 @@
     "reef": { "weight": 11.5, "bend": 0.4, "glow": 0.5 },
     "circuit": { "weight": 11.5, "bend": 0, "glow": 1.3 },
     "aurora": { "weight": 2.5, "rare": true, "bend": 0.4, "glow": 0.6 },
-    "two-holes": { "weight": 2, "rare": true, "bend": 1, "glow": 0.3 },
+    "swallow": { "weight": 0.7, "rare": true, "bend": 1, "glow": 0.3, "frameMs": 130 },
+    "orbit": { "weight": 0.7, "rare": true, "bend": 1, "glow": 0.3, "frameMs": 130 },
+    "torn-star": { "weight": 0.6, "rare": true, "bend": 1, "glow": 0.3, "frameMs": 130 },
     "white-peacock": { "weight": 2, "rare": true, "bend": 0.2, "glow": 0.5 },
     "racks-on-fire": { "weight": 1.5, "rare": true, "bend": 0.5, "glow": 0.6 }
   },

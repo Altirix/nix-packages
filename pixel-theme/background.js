@@ -20,6 +20,7 @@
   let ripples = [];
   let theme, scene, context, output, target, view;
   let frames = [];
+  const numbers = new Map(), colours = new Uint32Array(256);
   let timer = 0;
 
   function pick(backgrounds) {
@@ -37,16 +38,23 @@
     return image;
   }
 
-  // One frame's pixels, a number each.
+  // One frame, a number in `colours` for each pixel: a picture has at most 128, so a long one stays small in memory.
   function read(image, index) {
     const copy = document.createElement("canvas");
     copy.width = theme.width;
     copy.height = theme.height;
     const c = copy.getContext("2d", { willReadFrequently: true });
-    // The frames are in columns, each as high as the picture.
-    const rows = image.naturalHeight / theme.height;
-    c.drawImage(image, -Math.floor(index / rows) * theme.width, -(index % rows) * theme.height);
-    return new Uint32Array(c.getImageData(0, 0, theme.width, theme.height).data.buffer);
+    c.drawImage(image, 0, -index * theme.height);
+    const pixels = new Uint32Array(c.getImageData(0, 0, theme.width, theme.height).data.buffer);
+    return Uint8Array.from(pixels, (pixel) => {
+      let number = numbers.get(pixel);
+      if (number === undefined) {
+        number = numbers.size;
+        numbers.set(pixel, number);
+        colours[number] = pixel;
+      }
+      return number;
+    });
   }
 
   // Whole CSS pixels for each art pixel, 4 or as many as cover the window, and the part of the picture it shows.
@@ -86,7 +94,7 @@
         const sy = Math.min(height - 1, Math.max(0, Math.round(y + dy * far)));
         // Light in three steps, dithered between them.
         const step = Math.floor(light * 3 + BAYER[(y & 3) * 4 + (x & 3)]) / 3;
-        const pixel = source[sy * width + sx];
+        const pixel = colours[source[sy * width + sx]];
         target[y * width + x] = step > 0 ? lit(pixel, 1 + step) : pixel;
       }
     }
@@ -95,9 +103,9 @@
   function draw(now) {
     if (!frames.length) return;
     const moving = !still.matches;
-    const index = moving ? Math.floor(now / theme.frameMs) % frames.length : 0;
+    const index = moving ? Math.floor(now / (scene.frameMs ?? theme.frameMs)) % frames.length : 0;
     const source = frames[index];
-    target.set(source);
+    for (let i = 0; i < source.length; i++) target[i] = colours[source[i]];
     if (moving) {
       pointer.x += (pointer.tx - pointer.x) * 0.45;
       pointer.y += (pointer.ty - pointer.y) * 0.45;
@@ -169,11 +177,12 @@
 
   async function animate(name) {
     if (still.matches || frames.length > 1) return;
-    const strip = await picture(`strip/${name}.webp`);
+    let strip;
     // One at a time, so the page stays quick.
     const all = [];
     for (let i = 0; i < scene.frames; i++) {
-      all.push(read(strip, i));
+      if (i % theme.strip === 0) strip = await picture(`strip/${name}-${i / theme.strip}.webp`);
+      all.push(read(strip, i % theme.strip));
       await new Promise((done) => setTimeout(done));
     }
     frames = all;

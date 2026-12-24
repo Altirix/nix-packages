@@ -7,7 +7,7 @@ The pictures are drawn at build time by `draw.py`, so the repository holds no im
 
 | File | Use |
 |---|---|
-| `theme.json` | Every background and crab, with its weight in the draw. `rare` marks the ones worth seeing. For a background, `bend` and `glow` set how it reacts to the pointer. |
+| `theme.json` | Every background and crab, with its weight in the draw. `rare` marks the ones worth seeing. For a background, `bend` and `glow` set how it reacts to the pointer, and `frameMs` how long a frame stays, if not 125 ms. |
 | `draw.py` | Draws them, and writes the nginx configuration that picks one. |
 | `background.js` | A page's background that reacts to the pointer and touch. |
 | `kanidm.css` | Kanidm's sign-in page, in place of its empty `/pkg/override.css`. |

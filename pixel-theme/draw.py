@@ -7,7 +7,7 @@ Always the same pictures: every random choice has a fixed seed.
 
     <out>/{background,crab}/<name>.png         the picture, an animated PNG when it moves
     <out>/still/{background,crab}/<name>.png   its first frame
-    <out>/strip/<name>.webp                    a background's frames in columns of 16, for background.js
+    <out>/strip/<name>-<n>.webp                 a background's frames below each other, for background.js
     <out>/theme.json, <out>/nginx/             what there is, and how nginx picks one
 """
 
@@ -27,8 +27,9 @@ W, H = 640, 360
 CX, CY = W // 2, H // 2
 NIGHT = "0b0c09"
 FRAMES = 16  # of a loop
-LONG = 64  # of one that turns or tells a story
-FRAME_MS = 125
+LONG = 96  # of one that tells a story
+FRAME_MS = 125  # unless theme.json says otherwise
+STRIP = 16  # frames in a file for background.js, WebP ends at 16383 pixels
 TURN = 2 * math.pi / FRAMES
 
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + 1 / 32
@@ -107,76 +108,201 @@ def hole():
     return frames
 
 
-def two_holes():
-    """Two black holes circle each other and merge. The waves run out, and the one that is left fades for the next pair."""
-    joined = 40  # the frame they touch
-    big, small, whole = 34, 25, 58  # less than both together: the waves carry some away
+def bent_light(holes, tilt, cloud=None, steps=190):
+    """Follows the light of every pixel back past the black holes, which bend it as Schwarzschild's do.
 
-    def body(light, cx, cy, edge, phase, power=1.0):
-        """Draws one over `light`, as hole() does but with a smaller disk."""
-        x, y = XX - cx, YY - cy
-        r, a = np.hypot(x, y), np.arctan2(y, x)
-        flat = np.hypot(x, y * 6)
-        own = np.exp(-(((r - edge - 2) / 1.9) ** 2)) * 1.1
-        bent = np.where(r > edge, np.exp(-(r - edge) / (edge * 0.24)), 0) * 0.62 * (0.6 + 0.4 * np.abs(np.sin(a)))
-        own += bent * (0.8 + 0.2 * np.sin(r * 0.55 + phase))
-        disk = np.where(flat > edge * 1.1, np.exp(-(flat - edge) / (edge * 1.15)), 0) * (1 - 0.35 * x / (edge * 5))
-        disk *= 0.85 + 0.2 * np.sin(flat * 0.4 + phase)
-        own = np.where((y > -2) | (r > edge), np.maximum(own, disk), own) * power
-        return np.where(r < edge, light * (1 - power) + own, np.maximum(light, own))
+    A hole is (x, depth, radius, inner and outer edge of its disk, brightness of its disk at (r, angle)), all disks in one
+    plane that is seen from `tilt` above. `cloud` gives what else glows at a point, as (glow, how much it hides) pairs.
+    Returns the glow of each disk and cloud, the pixels whose light never left, and how far the rest was turned."""
+    f32, start = np.float32, 420
+    down, along = math.sin(tilt), math.cos(tilt)
+    ahead = np.array([0, -down, along], f32)
+    right, up = (XX - CX).astype(f32).ravel(), (CY - YY).astype(f32).ravel()
+    p = np.stack([right, up * along - start * ahead[1], up * down - start * ahead[2]]).astype(f32)
+    count = p.shape[1]
+    v = np.repeat(ahead[:, None], count, 1)
+    pixel = np.arange(count)
+    glow = [np.zeros(count, f32) for _ in range(len(holes) + (2 if cloud else 0))]
+    clear, lost, turned = np.ones(count, f32), np.zeros(count, bool), np.zeros((2, count), f32)
+    for _ in range(steps * (2 if cloud else 1)):
+        pull, near, fell = np.zeros_like(p), np.full(p.shape[1], 1e9, f32), np.zeros(p.shape[1], bool)
+        for x, z, size, *_ in holes:
+            q = p - np.array([x, 0, z], f32)[:, None]
+            r2 = (q * q).sum(0)
+            r = np.sqrt(r2)
+            spin = (r2 * (v * v).sum(0)) - (q * v).sum(0) ** 2
+            pull -= q * (1.5 * size * spin / (r2 * r2 * r))
+            fell |= r < size * 1.02
+            near = np.minimum(near, r - size * 0.6)
+        dt = np.clip(near * 0.16, 0.6, 14)
+        if cloud:
+            dt = np.where(np.abs(p[1]) < 48, np.minimum(dt, 4), dt)
+        v = v + pull * dt
+        after = p + v * dt
+        i = np.nonzero((p[1] > 0) != (after[1] > 0))[0]  # through the plane of the disks
+        if len(i):
+            part = p[1, i] / (p[1, i] - after[1, i])
+            x, z = (p[k, i] + (after[k, i] - p[k, i]) * part for k in (0, 2))
+            for k, (hx, hz, _, inner, outer, shine) in enumerate(holes):
+                r = np.hypot(x - hx, z - hz)
+                light = shine(r, np.arctan2(z - hz, x - hx)) * ((r > inner) & (r < outer))
+                glow[k][pixel[i]] += clear[pixel[i]] * light
+                clear[pixel[i]] *= 1 - np.clip(light * 1.1, 0, 0.85)
+        if cloud:
+            i = np.nonzero(np.abs(p[1]) < 60)[0]
+            for k, (light, hides) in enumerate(cloud(p[:, i], dt[i])):
+                glow[len(holes) + k][pixel[i]] += clear[pixel[i]] * light
+                clear[pixel[i]] *= 1 - hides
+        p = after
+        past = p[2] * along - p[1] * down > 330
+        lost[pixel[fell]] = True
+        turned[0, pixel[past]] = v[0, past]
+        turned[1, pixel[past]] = (v[1] * along + v[2] * down)[past]
+        keep = ~(fell | past)
+        p, v, pixel = p[:, keep], v[:, keep], pixel[keep]
+        if not len(pixel):
+            break
+    lost[pixel] = True
+    return [g.reshape(H, W) for g in glow], lost.reshape(H, W), turned.reshape(2, H, W)
+
+
+WARM = [NIGHT, "1d120a", "3f200e", "7a3a14", "bf641f", "f2a45c", "fde3b8"]
+COLD = [NIGHT, "0b1524", "12294a", "1f4d86", "3f86c8", "8cc4ee", "e6f5ff"]
+
+
+def disk(size, phase, gain, inner, fall):
+    """The brightness of a hole's disk. The side that comes towards you is brighter."""
+
+    def shine(r, a):
+        x = np.maximum(r / (inner * size), 1)
+        body = np.exp(-(x - 1) * fall) * np.clip((x - 1) * 9 + 0.25, 0, 1)
+        swirl = 0.78 + 0.16 * np.sin(r * 5 / size + 2 * phase + 1.5 * np.sin(a * 2 + x * 2 - phase))
+        return gain * body * (swirl + 0.12 * np.sin(3 * a + x * 5 - 2 * phase)) * (1 - 0.42 * np.cos(a))
+
+    return shine
+
+
+def behind_holes(seen, colours, shake=0):
+    """The picture of what bent_light() saw, before stars and dust that are bent too."""
+    glow, lost, turned = seen
+    x = (XX - 0.5 + turned[0] * 260 + shake * (XX - CX) / 300).astype(int) % W
+    y = np.abs((YY - 0.5 - turned[1] * 260 + shake * (YY - CY) / 300).astype(int)) % (2 * H)
+    y = np.where(y >= H, 2 * H - 1 - y, y)
+    band = np.exp(-(((YY - CY + 0.28 * (XX - CX) - 20) / 70) ** 2))
+    dust = np.clip(noise(5, 90, 5) * 1.6 - 0.4, 0, 1) * band * 0.6
+    sky = np.zeros((H, W, 3), np.uint8)
+    stars(sky, 13, 620)
+    img = ramp(dust[y, x] * ~lost, [NIGHT, "10121a", "181a2a", "26243c", "3a2f4e"])
+    sky = sky[y, x]
+    shown = (sky.max(2) > 0) & ~lost
+    img[shown] = sky[shown]
+    light = np.minimum(sum(glow), 1)
+    most = np.argmax(np.stack(glow), 0)
+    for k, palette in enumerate(colours):
+        on = (light > 0.06) & (most == k)
+        img[on] = ramp(light, palette)[on]
+    return img
+
+
+def orbit():
+    """Two black holes circle each other, and each bends the light of the other."""
+    frames = []
+    for f in range(LONG):
+        a = 0.5 + 2 * math.pi * f / LONG
+        holes = []
+        for far, size in ((103.5, 15.5), (-138, 11.5)):
+            shine = disk(size, 12 * math.pi * f / LONG, 1.2, 3, 1)
+            holes.append((far * math.cos(a), far * math.sin(a), size, 3 * size, 8 * size, shine))
+        frames.append(behind_holes(bent_light(holes, math.radians(9)), [WARM, COLD]))
+    return frames
+
+
+def swallow():
+    """A black hole circles into a larger one, which flares up and wobbles until it is as before."""
+    big, small = 22, 11
+    meet = int(LONG * 0.72)
+    far = [395 * (1 - t / meet) ** 0.72 for t in range(meet)]
+    angle = [0.25]
+    for d in far[1:]:
+        angle.append(angle[-1] + min(0.3, 0.052 * (230 / d) ** 1.25))
+    frames = []
+    for f in range(LONG):
+        t = (f + int(LONG * 0.36)) % LONG  # the first frame, also the still one, has both
+        phase = 16 * math.pi * t / LONG
+        shine = disk(big, phase, 1.15, 2.7, 0.72)
+        if t < meet:
+            d, c, s = far[t], math.cos(angle[t]), math.sin(angle[t])
+            pushed = 0.16 * d * math.exp(-d / 110)
+            holes = [
+                (-pushed * c, -pushed * s, big, 2.7 * big, 9.5 * big, shine),
+                (
+                    *(d * c, d * s, small, 2.7 * small, min(8 * small, max(3.3 * small, d * 0.42))),
+                    disk(small, phase, 1.15 * min(1, 0.35 + d / 200), 2.7, 1),
+                ),
+            ]
+            frames.append(behind_holes(bent_light(holes, math.radians(9)), [WARM, COLD]))
+            continue
+        since = t - meet
+        size = big + 5 * math.exp(-since / 9) * (1 + 0.35 * math.cos(since * 1.3) * math.exp(-since / 6))
+
+        def flare(r, a, shine=shine, since=since):
+            return shine(r, a) * (1 + 1.1 * math.exp(-since / 14) * np.exp(-(((r - 30 - since * 9) / 26) ** 2)))
+
+        front = np.hypot(XX - CX, (YY - CY) * 1.1) - since * 17  # a wave shakes the stars
+        shake = 26 * np.sin(front / 16) * np.exp(-((front / 38) ** 2)) * math.exp(-since / 22)
+        seen = bent_light([(0, 0, size, 2.7 * size, 9.5 * big, flare)], math.radians(9))
+        frames.append(behind_holes(seen, [WARM], shake))
+    return frames
+
+
+def torn_star():
+    """A black hole pulls a star apart, into a stream that ends in its disk."""
+    size, tilt = 20.5, math.radians(17)
+    far, place, radius, rim = 218, -0.38, 36, 93
+    sx, sz = far * math.cos(place), far * math.sin(place)
+    towards = place + math.pi - 0.75
+    c, s = math.cos(towards), math.sin(towards)
+
+    def cloud_at(phase):
+        def cloud(p, dt):
+            x, y, z = p
+            r, a = np.hypot(x, z) + 1e-3, np.arctan2(z, x)
+            cold, warm, hides = np.zeros_like(r), np.zeros_like(r), np.zeros_like(r)
+            for lap in (0, 1):
+                on = (a - place) % (2 * math.pi) + lap * 2 * math.pi  # how far along the stream
+                way = rim + (far - rim) * np.exp(-on / 2.1) - 4 * lap
+                wide = 5.5 + 15 * np.exp(-on / 0.3) + 1.5 * np.sin(on * 5 - phase * 2)
+                lumps = 0.8 + 0.35 * np.sin(on * 9 - phase * 2) * np.sin(on * 4 - phase + 1)
+                dense = np.exp(-(((r - way) / wide) ** 2) - (y / wide) ** 2) * lumps * np.exp(-on / 9) * dt / wide
+                cool = np.clip(1.4 - on / 2.3, 0, 1)
+                hot = 1 + 0.8 * np.exp(-(((cool - 0.5) / 0.3) ** 2))
+                cold += dense * cool * hot
+                warm += dense * (1 - cool) * hot
+                hides = np.maximum(hides, np.clip(dense * 0.8, 0, 0.9))
+            # The star, drawn out towards the stream.
+            u, v = (x - sx) * c + (z - sz) * s, -(x - sx) * s + (z - sz) * c
+            long = np.where(u > 0, radius * 2.3, radius)
+            thin = radius * (1 - 0.45 * np.clip(u / long, 0, 1))
+            q = (u / long) ** 2 + (v / thin) ** 2 + (y / thin) ** 2
+            facing = np.clip((y * math.sin(tilt) - (z - sz) * math.cos(tilt)) / radius, 0, 1)
+            spots = 0.07 * np.sin(u * 0.23 + phase + 1.5 * np.sin(y * 0.16 + phase)) + 0.06 * np.sin(y * 0.31 + v * 0.17 - phase)
+            halo = np.exp(-np.maximum(np.sqrt(q) - 1, 0) * 5) * dt / radius * 0.32
+            cold = np.where(q < 1, 0.3 + 0.66 * facing**0.7 + spots, cold + halo)
+            return (np.where(q < 1, 0, warm), 0 * hides), (cold, np.where(q < 1, 1, hides))
+
+        return cloud
 
     frames = []
-    far = np.hypot(XX - CX, (YY - CY) * 1.25)
-    angle = np.arctan2((YY - CY) * 1.25, XX - CX)
-    for f in range(LONG):
-        phase = f * TURN * 2
-        light, waves = np.zeros((H, W)), np.zeros((H, W))
-        if f < joined or f >= LONG - 6:
-            t = f if f < joined else f - LONG  # the pair is there before the loop starts over
-            left = (joined - t) / joined
-            apart = 172 * max(left, 0) ** 0.42
-            turn = 0.35 + 7.6 * (1 - max(left, 0) ** 0.6 if left <= 1 else -(left - 1) * 0.6)
-            power = min(1, (t + 7) / 7)
-            pair = []
-            for edge, share, side in ((big, 0.85, 0), (small, 1.1, math.pi)):
-                px, py = math.cos(turn + side) * apart * share, math.sin(turn + side) * apart * share * 0.62
-                pair.append((py, CX + px, CY + py, edge))
-            # The gas between them, and the waves that they stir up, both wound by the turning.
-            wound = 0.5 + 0.5 * np.cos(2 * (angle - turn) + far * 0.085)
-            waves = wound**3 * np.clip((far - apart * 0.7) / 60, 0, 1) * np.exp(-far / 260) * (0.2 + 0.5 * (1 - left)) * power
-            light = wound**5 * np.exp(-(((far - apart * 0.8) / (18 + apart * 0.2)) ** 2)) * 0.42 * power
-            for _, px, py, edge in sorted(pair):  # the nearer one last
-                light = body(light, px, py, edge, phase, power)
-        if f >= joined:
-            since = f - joined
-            shake = 9 * math.exp(-since / 4) * math.cos(since * 1.9)  # it rings like a bell
-            power = min(1, (LONG - f) / 7)
-            light = np.maximum(light, body(np.zeros((H, W)), CX, CY, whole + shake, phase, power))
-            light += np.exp(-since / 2) * np.exp(-((far / 115) ** 2)) * (np.hypot(XX - CX, YY - CY) > whole + shake)
-            for late, strength in ((0, 1.0), (4, 0.75), (8, 0.5)):
-                if since >= late:
-                    front = 60 + (since - late) * 21
-                    ring = np.exp(-(((far - front) / 7) ** 2)) * strength * math.exp(-(since - late) / 14)
-                    waves = np.maximum(waves, ring)
-        img = ramp(waves, [NIGHT, "10161f", "1b2947", "2f4a7a", "5f8fc0", "bfe0f4"])
-        stars(img, 13, 420, (light > 0.05) | (waves > 0.25), f, LONG)
-        glow = ramp(light, [NIGHT, "1d120a", "3f200e", "7a3a14", "bf641f", "f2a45c", "fde3b8"])
-        hidden = np.zeros((H, W), bool)
-        on = light > 0.06
-        if f < joined:
-            for _, px, py, edge in pair:
-                hidden |= np.hypot(XX - px, YY - py) < edge
-        else:
-            hidden = (np.hypot(XX - CX, YY - CY) < whole + shake) & (power > DITHER)
-        img[hidden] = rgb(NIGHT)
-        img[on] = glow[on]
-        frames.append(img)
+    for f in range(LONG // 2):
+        phase = 4 * math.pi * f / LONG
+        hole = (0, 0, size, 2.8 * size, 4.7 * size, disk(size, phase * 2, 1.2, 2.8, 1))
+        frames.append(behind_holes(bent_light([hole], tilt, cloud_at(phase)), [WARM, WARM, COLD]))
     return frames
 
 
 def galaxy():
     """It turns once in two loops: its two arms are the same."""
-    tilt, squash, size = -0.42, 0.5, 235
+    tilt, squash, size, steps = -0.42, 0.5, 235, 128
     c, s = math.cos(tilt), math.sin(tilt)
 
     def spiral(cx, cy, size, tilt, squash, wind, phase, turn=0.0, clumps=None):
@@ -198,13 +324,13 @@ def galaxy():
     rng = np.random.default_rng(4)
     own = [(*p, "ee9ac0" if p[2] < 0.5 else "ecede7") for p in zip(rng.random(900), rng.random(900), rng.random(900), strict=True)]
     frames = []
-    for f in range(LONG):
-        turn = math.pi * f / LONG
+    for f in range(steps):
+        turn = math.pi * f / steps
         near = spiral(CX, CY, size, tilt, squash, 2.5, 0.6, turn, clumps)
         near = np.minimum(near, 0.6 + near * 0.12)  # a page lies over the core
         light = np.maximum(near, far)
         img = ramp(light, [NIGHT, "14161f", "232a44", "3b4a78", "5f78b0", "9db4dc", "e6edf7"])
-        stars(img, 8, 520, light > 0.12, f, LONG)
+        stars(img, 8, 520, light > 0.12, f, steps)
         for out, at, _, colour in own:
             r = 0.1 + 1.0 * out
             for side in (0, math.pi):
@@ -844,8 +970,10 @@ BACKGROUNDS = dict(
     reef=reef,
     circuit=circuit,
     aurora=lambda: mountains(aurora=True),
+    swallow=swallow,
+    orbit=orbit,
 ) | {
-    "two-holes": two_holes,
+    "torn-star": torn_star,
     "white-peacock": lambda: feathers(WHITE_PEACOCK, 1.5, 14),
     "racks-on-fire": racks_on_fire,
 }
@@ -865,20 +993,19 @@ CRABS = dict(
 )
 
 
-def save(out, kind, name, frames):
+def save(out, kind, name, frames, frame_ms):
     if kind == "background":  # one palette for all frames, a third of the size
         palette = Image.fromarray(np.concatenate(frames)).quantize(128, dither=Image.Dither.NONE)
         strip = Image.fromarray(np.concatenate(frames)).quantize(palette=palette, dither=Image.Dither.NONE)
         frames = [strip.crop((0, i * H, W, i * H + H)) for i in range(len(frames))]
         (out / "strip").mkdir(parents=True, exist_ok=True)
-        columns = Image.new("RGB", (W * math.ceil(len(frames) / FRAMES), H * min(len(frames), FRAMES)))  # WebP ends at 16383
-        for i, frame in enumerate(frames):
-            columns.paste(frame.convert("RGB"), (i // FRAMES * W, i % FRAMES * H))
-        columns.save(out / "strip" / f"{name}.webp", lossless=True, quality=60, method=4)
+        for i in range(0, len(frames), STRIP):
+            part = strip.crop((0, i * H, W, min(i + STRIP, len(frames)) * H)).convert("RGB")
+            part.save(out / "strip" / f"{name}-{i // STRIP}.webp", lossless=True, quality=60, method=4)
     for folder in (out / kind, out / "still" / kind):
         folder.mkdir(parents=True, exist_ok=True)
     frames[0].save(out / "still" / kind / f"{name}.png", optimize=True)
-    animation = dict(save_all=True, append_images=frames[1:], duration=FRAME_MS, loop=0) if len(frames) > 1 else {}
+    animation = dict(save_all=True, append_images=frames[1:], duration=frame_ms, loop=0) if len(frames) > 1 else {}
     frames[0].save(out / kind / f"{name}.png", **animation)
 
 
@@ -910,10 +1037,10 @@ def main():
             if set(pictures) != set(drawn[kind]):
                 sys.exit(f"theme.json and draw.py differ in {kind}: {sorted(set(pictures) ^ set(drawn[kind]))}")
             for name in pictures:
-                frames[kind, name] = pool.submit(draw, out, kind, name)
+                frames[kind, name] = pool.submit(draw, out, kind, name, pictures[name].get("frameMs", FRAME_MS))
         for (kind, name), count in frames.items():
             theme[kind][name]["frames"] = count.result()
-    (out / "theme.json").write_text(json.dumps(dict(frameMs=FRAME_MS, width=W, height=H, **theme), indent=1) + "\n")
+    (out / "theme.json").write_text(json.dumps(dict(frameMs=FRAME_MS, strip=STRIP, width=W, height=H, **theme), indent=1) + "\n")
     conf = out / "nginx"
     conf.mkdir()
     http, server = nginx(theme, root)
@@ -921,9 +1048,9 @@ def main():
     (conf / "server.conf").write_text(server)
 
 
-def draw(out, kind, name):
+def draw(out, kind, name, frame_ms):
     frames = dict(background=BACKGROUNDS, crab=CRABS)[kind][name]()
-    save(out, kind, name, frames)
+    save(out, kind, name, frames, frame_ms)
     return len(frames)
 
 
