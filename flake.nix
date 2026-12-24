@@ -1,5 +1,5 @@
 {
-  description = "Packages for the homelab (Altirix/nix-config): KiCad master, REA and Ghidra, MCP servers, Balance, Switchboard, the vGPU driver build";
+  description = "Packages for the homelab (Altirix/nix-config): KiCad master, REA and Ghidra, MCP servers, Balance, Switchboard, ContextHole, the vGPU driver build";
 
   # Pinned on its own rather than following nix-config's: what CI builds and pushes to the cache is only what a host
   # asks for while both come from this repo's nixpkgs. flake.lock is updated weekly (.github/workflows).
@@ -11,7 +11,13 @@
     inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { self, nixpkgs, switchboard }:
+  # ContextHole's package and module live in its own repo too, pinned to the commit of v0.1.0 (contexthole/README.md).
+  inputs.contexthole = {
+    url = "github:Altirix/ContextHole/c4e8be7102e56c195cc80e121231b311e785016f";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs = { self, nixpkgs, switchboard, contexthole }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
@@ -19,6 +25,7 @@
     {
       packages.${system} = import ./packages.nix pkgs // {
         switchboard = pkgs.callPackage ./switchboard { src = switchboard; };
+        contexthole = pkgs.callPackage ./contexthole { src = contexthole; };
       };
 
       # services.balance, defaulting to this flake's balance-server and balance-web (balance/README.md).
@@ -31,6 +38,12 @@
       nixosModules.switchboard = { lib, pkgs, ... }: {
         imports = [ "${switchboard}/nix/module.nix" ];
         services.switchboard.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.switchboard;
+      };
+
+      # services.contexthole: upstream's module, defaulting to this flake's contexthole (contexthole/README.md).
+      nixosModules.contexthole = { lib, pkgs, ... }: {
+        imports = [ "${contexthole}/nix/module.nix" ];
+        services.contexthole.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.contexthole;
       };
 
       # The NVIDIA vGPU driver's build, for a host and for a guest. Only the build: no driver is a package here, the
