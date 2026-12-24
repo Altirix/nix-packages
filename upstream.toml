@@ -41,6 +41,11 @@ npm = "mcp-searxng"
 bump = "nix-update"
 lockfile = "ihor-sokoliuk/mcp-searxng"
 
+[mcp-victorialogs]
+github-release = "VictoriaMetrics/mcp-victorialogs"
+tag-regex = "v(.+)"
+bump = "nix-update"
+
 [narsil-mcp]
 github-release = "postrv/narsil-mcp"
 tag-regex = "v(.+)"

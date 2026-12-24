@@ -13,7 +13,7 @@ flake.nix       packages.x86_64-linux.*, nixosModules.{balance,contexthole,finan
 packages.nix    every package and what it's built with
 kicad/          kicad-master, kicad-mcp-pro (+ its Python set, kicad-python), kicad-routing-tools
 rea/            rea, rea-static, ghidra (12.2 with ARCompact)
-mcp/            delegate-mcp, digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, narsil-mcp, paperless-mcp, routeros-export-mcp, supergateway
+mcp/            delegate-mcp, digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, mcp-victorialogs, narsil-mcp, paperless-mcp, routeros-export-mcp, supergateway
 web/            agentgateway
 balance/        balance-server, balance-web, the NixOS module services.balance, its checks and VM test (README.md)
 finance/        finance-server, finance-web, the NixOS module services.finance, its check and VM test (README.md)
