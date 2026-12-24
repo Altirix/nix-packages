@@ -7,7 +7,7 @@ Always the same pictures: every random choice has a fixed seed.
 
     <out>/{background,crab}/<name>.png         the picture, an animated PNG when it moves
     <out>/still/{background,crab}/<name>.png   its first frame
-    <out>/strip/<name>.webp                    a background's frames below each other, for background.js
+    <out>/strip/<name>.webp                    a background's frames in columns of 16, for background.js
     <out>/theme.json, <out>/nginx/             what there is, and how nginx picks one
 """
 
@@ -27,6 +27,7 @@ W, H = 640, 360
 CX, CY = W // 2, H // 2
 NIGHT = "0b0c09"
 FRAMES = 16  # of a loop
+LONG = 64  # of one that turns or tells a story
 FRAME_MS = 125
 TURN = 2 * math.pi / FRAMES
 
@@ -64,16 +65,16 @@ def noise(seed, cell, octaves=4):
     return total / weight
 
 
-def stars(img, seed, count, taken=None, frame=0):
-    """A third of them twinkle."""
+def stars(img, seed, count, taken=None, frame=0, loop=3 * FRAMES):
+    """They twinkle, each once in `loop` frames. In a shorter loop only some get to."""
     r = random.Random(seed)
     for _ in range(count):
         x, y = r.randrange(W), r.randrange(H)
         colour = rgb(r.choice(["2b3440", "475569", "475569", "64748b", "cbd5e1"]))
-        big, dim = r.random() < 0.05, r.random() * 3 * FRAMES
+        big, dim = r.random() < 0.05, r.random() * loop
         if taken is not None and taken[y, x]:
             continue
-        if (frame - dim) % (3 * FRAMES) < 3 or abs(frame - dim) < 2:
+        if (frame - dim) % loop < 3 or abs(frame - dim) < 2:
             colour, big = rgb("1c222b"), False
         img[y, x] = colour
         if big and 1 < x < W - 2 and 1 < y < H - 2:
@@ -106,33 +107,112 @@ def hole():
     return frames
 
 
+def two_holes():
+    """Two black holes circle each other and merge. The waves run out, and the one that is left fades for the next pair."""
+    joined = 40  # the frame they touch
+    big, small, whole = 34, 25, 58  # less than both together: the waves carry some away
+
+    def body(light, cx, cy, edge, phase, power=1.0):
+        """Draws one over `light`, as hole() does but with a smaller disk."""
+        x, y = XX - cx, YY - cy
+        r, a = np.hypot(x, y), np.arctan2(y, x)
+        flat = np.hypot(x, y * 6)
+        own = np.exp(-(((r - edge - 2) / 1.9) ** 2)) * 1.1
+        bent = np.where(r > edge, np.exp(-(r - edge) / (edge * 0.24)), 0) * 0.62 * (0.6 + 0.4 * np.abs(np.sin(a)))
+        own += bent * (0.8 + 0.2 * np.sin(r * 0.55 + phase))
+        disk = np.where(flat > edge * 1.1, np.exp(-(flat - edge) / (edge * 1.15)), 0) * (1 - 0.35 * x / (edge * 5))
+        disk *= 0.85 + 0.2 * np.sin(flat * 0.4 + phase)
+        own = np.where((y > -2) | (r > edge), np.maximum(own, disk), own) * power
+        return np.where(r < edge, light * (1 - power) + own, np.maximum(light, own))
+
+    frames = []
+    far = np.hypot(XX - CX, (YY - CY) * 1.25)
+    angle = np.arctan2((YY - CY) * 1.25, XX - CX)
+    for f in range(LONG):
+        phase = f * TURN * 2
+        light, waves = np.zeros((H, W)), np.zeros((H, W))
+        if f < joined or f >= LONG - 6:
+            t = f if f < joined else f - LONG  # the pair is there before the loop starts over
+            left = (joined - t) / joined
+            apart = 172 * max(left, 0) ** 0.42
+            turn = 0.35 + 7.6 * (1 - max(left, 0) ** 0.6 if left <= 1 else -(left - 1) * 0.6)
+            power = min(1, (t + 7) / 7)
+            pair = []
+            for edge, share, side in ((big, 0.85, 0), (small, 1.1, math.pi)):
+                px, py = math.cos(turn + side) * apart * share, math.sin(turn + side) * apart * share * 0.62
+                pair.append((py, CX + px, CY + py, edge))
+            # The gas between them, and the waves that they stir up, both wound by the turning.
+            wound = 0.5 + 0.5 * np.cos(2 * (angle - turn) + far * 0.085)
+            waves = wound**3 * np.clip((far - apart * 0.7) / 60, 0, 1) * np.exp(-far / 260) * (0.2 + 0.5 * (1 - left)) * power
+            light = wound**5 * np.exp(-(((far - apart * 0.8) / (18 + apart * 0.2)) ** 2)) * 0.42 * power
+            for _, px, py, edge in sorted(pair):  # the nearer one last
+                light = body(light, px, py, edge, phase, power)
+        if f >= joined:
+            since = f - joined
+            shake = 9 * math.exp(-since / 4) * math.cos(since * 1.9)  # it rings like a bell
+            power = min(1, (LONG - f) / 7)
+            light = np.maximum(light, body(np.zeros((H, W)), CX, CY, whole + shake, phase, power))
+            light += np.exp(-since / 2) * np.exp(-((far / 115) ** 2)) * (np.hypot(XX - CX, YY - CY) > whole + shake)
+            for late, strength in ((0, 1.0), (4, 0.75), (8, 0.5)):
+                if since >= late:
+                    front = 60 + (since - late) * 21
+                    ring = np.exp(-(((far - front) / 7) ** 2)) * strength * math.exp(-(since - late) / 14)
+                    waves = np.maximum(waves, ring)
+        img = ramp(waves, [NIGHT, "10161f", "1b2947", "2f4a7a", "5f8fc0", "bfe0f4"])
+        stars(img, 13, 420, (light > 0.05) | (waves > 0.25), f, LONG)
+        glow = ramp(light, [NIGHT, "1d120a", "3f200e", "7a3a14", "bf641f", "f2a45c", "fde3b8"])
+        hidden = np.zeros((H, W), bool)
+        on = light > 0.06
+        if f < joined:
+            for _, px, py, edge in pair:
+                hidden |= np.hypot(XX - px, YY - py) < edge
+        else:
+            hidden = (np.hypot(XX - CX, YY - CY) < whole + shake) & (power > DITHER)
+        img[hidden] = rgb(NIGHT)
+        img[on] = glow[on]
+        frames.append(img)
+    return frames
+
+
 def galaxy():
-    def spiral(cx, cy, size, tilt, squash, wind, phase):
+    """It turns once in two loops: its two arms are the same."""
+    tilt, squash, size = -0.42, 0.5, 235
+    c, s = math.cos(tilt), math.sin(tilt)
+
+    def spiral(cx, cy, size, tilt, squash, wind, phase, turn=0.0, clumps=None):
         c, s = math.cos(tilt), math.sin(tilt)
         x, y = XX - cx, YY - cy
         u, v = (x * c + y * s) / size, (-x * s + y * c) / (size * squash)
-        r, a = np.hypot(u, v) + 1e-6, np.arctan2(v, u)
+        r, a = np.hypot(u, v) + 1e-6, np.arctan2(v, u) + turn
         arm = (0.5 + 0.5 * np.cos(2 * (a - wind * np.log(r + 0.08)) + phase)) ** 2.2
-        grain = np.random.default_rng(int(size)).random((H, W))
+        if clumps is None:
+            grain = np.random.default_rng(int(size)).random((H, W))
+        else:  # they turn with the arms
+            up, across = CY + r * np.sin(a) * 160, CX + r * np.cos(a) * 160
+            grain = clumps[np.clip(up, 0, H - 1).astype(int), np.clip(across, 0, W - 1).astype(int)]
         return np.exp(-r * 2.3) * (0.18 + 1.25 * arm) * (0.8 + 0.4 * grain) + np.exp(-((r / 0.16) ** 2)) * 0.35
 
-    near = spiral(CX, CY, 235, -0.42, 0.5, 2.5, 0.6)
-    far = np.maximum(spiral(150, 78, 34, 0.6, 0.45, 2.2, 0), spiral(505, 290, 30, -0.9, 0.6, 2.4, 1))
-    near = np.minimum(near, 0.6 + near * 0.12)  # a page lies over the core
-    light = np.maximum(near, far * 0.8)
+    clumps = noise(235, 10, 3)
+    clumps = np.clip((clumps + clumps[::-1, ::-1] - 1) * 1.6 + 0.5, 0, 1)
+    far = np.maximum(spiral(150, 78, 34, 0.6, 0.45, 2.2, 0), spiral(505, 290, 30, -0.9, 0.6, 2.4, 1)) * 0.8
     rng = np.random.default_rng(4)
-    pink = (rng.random((H, W)) < 0.012) & (near > 0.2) & (near < 0.62)
-    white = (rng.random((H, W)) < 0.01) & (near > 0.15)
-    since = rng.random((H, W)) * 4 * FRAMES
-    far_out = np.hypot(XX - CX, (YY - CY) * 1.6)
+    own = [(*p, "ee9ac0" if p[2] < 0.5 else "ecede7") for p in zip(rng.random(900), rng.random(900), rng.random(900), strict=True)]
     frames = []
-    for f in range(FRAMES):
-        shine = 1 + 0.09 * np.sin(far_out * 0.05 - f * TURN)
-        img = ramp(light * shine, [NIGHT, "14161f", "232a44", "3b4a78", "5f78b0", "9db4dc", "e6edf7"])
-        lit = np.abs(since - f) > 1.5
-        img[pink & lit] = rgb("ee9ac0")
-        img[white & lit] = rgb("ecede7")
-        stars(img, 8, 520, light > 0.12, f)
+    for f in range(LONG):
+        turn = math.pi * f / LONG
+        near = spiral(CX, CY, size, tilt, squash, 2.5, 0.6, turn, clumps)
+        near = np.minimum(near, 0.6 + near * 0.12)  # a page lies over the core
+        light = np.maximum(near, far)
+        img = ramp(light, [NIGHT, "14161f", "232a44", "3b4a78", "5f78b0", "9db4dc", "e6edf7"])
+        stars(img, 8, 520, light > 0.12, f, LONG)
+        for out, at, _, colour in own:
+            r = 0.1 + 1.0 * out
+            for side in (0, math.pi):
+                a = at * math.pi + side - turn
+                u, v = r * math.cos(a) * size, r * math.sin(a) * size * squash
+                x, y = int(CX + u * c - v * s), int(CY + u * s + v * c)
+                if 0 <= x < W and 0 <= y < H and 0.2 < near[y, x] < 0.62:
+                    img[y, x] = rgb(colour)
         frames.append(img)
     return frames
 
@@ -574,34 +654,6 @@ def circuit():
     return frames
 
 
-def crab_nebula():
-    """What is left of a star that was seen to explode in 1054. Its glow still swells out from the pulsar."""
-    c, s = math.cos(-0.5), math.sin(-0.5)
-    x, y = XX - CX, YY - CY
-    u, v = (x * c + y * s) / 205, (-x * s + y * c) / 128
-    r = np.hypot(u, v) + (noise(71, 60) - 0.5) * 0.75
-    body = np.clip(1.12 - r, 0, 1)
-    ridges = 1 - np.abs(noise(72, 44, 4) - 0.5) * 2
-    fine = 1 - np.abs(noise(73, 26, 3) - 0.5) * 2
-    threads = (
-        np.clip((np.maximum(ridges**13, fine**15 * 0.9) - 0.3) * 1.5, 0, 1)
-        * (0.35 + 0.9 * noise(76, 34, 3))
-        * np.clip(body * 3.2, 0, 1)
-    )
-    far = np.hypot(x, y)
-    frames = []
-    for f in range(FRAMES):
-        swell = 0.86 + 0.24 * np.sin(far * 0.055 - f * TURN)
-        glow = body**1.1 * (0.72 + 0.4 * noise(74, 50)) * swell
-        img = ramp(glow, [NIGHT, "0f1a24", "143646", "1f6070", "4a9a9c", "a8d8c8", "f2f7e4"])
-        light = threads * (0.72 + 0.3 * swell)
-        on = light > 0.2 + 0.25 * DITHER
-        img[on] = ramp(light, ["4a1410", "8a2418", "c8421f", "f2843c", "fdd08a"])[on]
-        stars(img, 75, 560, body > 0.06, f)
-        frames.append(img)
-    return frames
-
-
 # Crabs, on 40x28. The left half of the plain one, the right half mirrors it.
 CRAB = """
 ..............
@@ -793,8 +845,8 @@ BACKGROUNDS = dict(
     circuit=circuit,
     aurora=lambda: mountains(aurora=True),
 ) | {
+    "two-holes": two_holes,
     "white-peacock": lambda: feathers(WHITE_PEACOCK, 1.5, 14),
-    "crab-nebula": crab_nebula,
     "racks-on-fire": racks_on_fire,
 }
 CRABS = dict(
@@ -819,7 +871,10 @@ def save(out, kind, name, frames):
         strip = Image.fromarray(np.concatenate(frames)).quantize(palette=palette, dither=Image.Dither.NONE)
         frames = [strip.crop((0, i * H, W, i * H + H)) for i in range(len(frames))]
         (out / "strip").mkdir(parents=True, exist_ok=True)
-        strip.convert("RGB").save(out / "strip" / f"{name}.webp", lossless=True, quality=60, method=4)
+        columns = Image.new("RGB", (W * math.ceil(len(frames) / FRAMES), H * min(len(frames), FRAMES)))  # WebP ends at 16383
+        for i, frame in enumerate(frames):
+            columns.paste(frame.convert("RGB"), (i // FRAMES * W, i % FRAMES * H))
+        columns.save(out / "strip" / f"{name}.webp", lossless=True, quality=60, method=4)
     for folder in (out / kind, out / "still" / kind):
         folder.mkdir(parents=True, exist_ok=True)
     frames[0].save(out / "still" / kind / f"{name}.png", optimize=True)

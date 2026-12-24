@@ -43,7 +43,9 @@
     copy.width = theme.width;
     copy.height = theme.height;
     const c = copy.getContext("2d", { willReadFrequently: true });
-    c.drawImage(image, 0, -index * theme.height);
+    // The frames are in columns, each as high as the picture.
+    const rows = image.naturalHeight / theme.height;
+    c.drawImage(image, -Math.floor(index / rows) * theme.width, -(index % rows) * theme.height);
     return new Uint32Array(c.getImageData(0, 0, theme.width, theme.height).data.buffer);
   }
 
