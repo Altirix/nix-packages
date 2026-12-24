@@ -22,6 +22,7 @@ rec {
   fdfdb = callPackage ./mcp/fdfdb.nix { };
   jlcpcb-mcp = callPackage ./mcp/jlcpcb-mcp.nix { };
   mcp-searxng = callPackage ./mcp/mcp-searxng.nix { };
+  mcp-victorialogs = callPackage ./mcp/mcp-victorialogs.nix { };
   narsil-mcp = callPackage ./mcp/narsil-mcp.nix { };
   paperless-mcp = callPackage ./mcp/paperless-mcp.nix { };
   routeros-export-mcp = callPackage ./mcp/routeros-export-mcp.nix { };
