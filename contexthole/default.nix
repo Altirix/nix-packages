@@ -5,4 +5,4 @@
 #
 # To bump: move the input's commit in flake.nix and `version` below together, then `nix flake update contexthole` and
 # build (nix build .#contexthole).
-callPackage "${src}/nix/package.nix" { version = "0.1.0"; }
+callPackage "${src}/nix/package.nix" { version = "0.2.0"; }

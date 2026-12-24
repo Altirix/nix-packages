@@ -11,9 +11,9 @@
     inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  # ContextHole's package and module live in its own repo too, pinned to the commit of v0.1.0 (contexthole/README.md).
+  # ContextHole's package and module live in its own repo too, pinned to the commit of v0.2.0 (contexthole/README.md).
   inputs.contexthole = {
-    url = "github:Altirix/ContextHole/05059cf56a903fb71e6e0fd1bafebda47466d042";
+    url = "github:Altirix/ContextHole/d097da5d58d138bd28c5bc8db21f042818ee347f";
     inputs.nixpkgs.follows = "nixpkgs";
   };
 
