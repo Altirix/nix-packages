@@ -1,7 +1,8 @@
 {
   "quick": [
     "lint",
-    "balance-assertions"
+    "balance-assertions",
+    "delegate-mcp-tests"
   ],
   "freeDisk": {
     "checks": [

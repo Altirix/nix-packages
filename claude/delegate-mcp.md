@@ -15,7 +15,7 @@ Read the delegate-mcp section of `README.md` first. This file has what a new ses
 | --- | --- |
 | `httpx` for HTTP | It is in the `mcp` closure already. |
 | `DelegateError` is a `ToolError` | The client gets a clean message. The server logs no traceback. |
-| Secret files refused by name | No parsing and no key needed. `secrets*.yaml` is refused even when sops encrypted. |
+| Secret files and directories refused by name | No parsing and no key needed. One rule (`secret_reason`) for listing, search and reading, over every part of the path. `secrets*.yaml` is refused even when sops encrypted. |
 | Settings read at every call | A rotated key file works without a restart. `DELEGATE_CONCURRENCY` is read once. |
 | Glob walk with `os.walk`, no directory links | `glob.glob` follows links and can loop. The walk stops at 500 matches or 50000 entries. |
 | Globs outside the roots give a count | Names outside the roots must not reach the caller or the model. |
@@ -27,6 +27,8 @@ Read the delegate-mcp section of `README.md` first. This file has what a new ses
 | Tool errors go back to the model as results | Small models send bad JSON and wrong names. A readable error lets them retry. |
 | Last turn uses `tool_choice: none` and keeps `tools` | Some backends refuse a history with tool calls when the request has no tools. |
 | grep matches only the first 1000 characters of a line, with the `regex` module and a 20 s limit | `re` cannot be stopped, and a thread cannot be cancelled: a slow pattern such as `(a\|aa)+$` would spin until the server exits. |
+| Cache only answers with `finish_reason` `stop` | A cut-off answer would come back for 7 days. A gateway that reports no reason gets no cache. |
+| Literal names before patterns | Next.js and others name files `[id].tsx`. An existing file wins, and a part spelled the same matches. |
 | Cache only answers from the first model | The key names the first model. A fallback's answer under it would show the wrong model on a hit. |
 | `agents` turns any task failure into that task's result | One bad task must not lose the other results. |
 | No forge-style repair of malformed calls | Put a repair proxy (for example forge) in front of weak local models, at the gateway. |
@@ -44,7 +46,8 @@ Read the delegate-mcp section of `README.md` first. This file has what a new ses
 | --- | --- |
 | Build | `nix build .#delegate-mcp` |
 | Lint | `nix build .#checks.x86_64-linux.lint` |
-| Functional | Run a fake OpenAI server (`/v1/models`, `/v1/chat/completions`) outside the repo. Start the built binary over stdio with the `mcp` client from the Python in its shebang. Set `DELEGATE_BASE_URL` to the fake. |
+| Tests | `nix build -L .#checks.x86_64-linux.delegate-mcp-tests` (`checks/delegate-mcp.py`, in the pull request CI) |
+| Functional | For what the tests do not cover: run a fake OpenAI server (`/v1/models`, `/v1/chat/completions`) outside the repo. Start the built binary over stdio with the `mcp` client from the Python in its shebang. Set `DELEGATE_BASE_URL` to the fake. |
 
 New files must be known to git (`git add -N`) before nix sees them.
 

@@ -9,7 +9,7 @@ compiling KiCad on every change.
 ## Layout
 
 ```
-flake.nix       packages.x86_64-linux.*, packages.aarch64-linux.contexthole, nixosModules.{balance,contexthole,finance,switchboard,vgpu-host,vgpu-guest}, and checks: every package, Balance's, Finance's and vGPU's checks, lint
+flake.nix       packages.x86_64-linux.*, packages.aarch64-linux.contexthole, nixosModules.{balance,contexthole,finance,switchboard,vgpu-host,vgpu-guest}, and checks: every package, Balance's, Finance's and vGPU's checks, delegate-mcp's tests, lint
 packages.nix    every package and what it's built with
 kicad/          kicad-master, kicad-mcp-pro (+ its Python set, kicad-python), kicad-routing-tools
 rea/            rea, rea-static, ghidra (12.2 with ARCompact)
@@ -21,7 +21,7 @@ switchboard/    switchboard and services.switchboard from upstream's repo, a fla
 contexthole/    contexthole and services.contexthole from upstream's repo, a flake input at a release's commit (README.md)
 pixel-theme/    the look of the lab's web pages: random pixel backgrounds and crabs, drawn at build time (README.md)
 vgpu/           the NVIDIA vGPU driver's build as NixOS modules, no driver (README.md)
-checks/         the lint check: deadnix, statix, shellcheck, ruff, actionlint, doc links
+checks/         the lint check (deadnix, statix, shellcheck, ruff, actionlint, doc links) and delegate-mcp's tests
 claude/         working notes for AI assistant sessions, not for humans
 upstream.toml   where each package's new releases come from (.github/workflows/upstream.yml)
 .github/        CI (workflows/checks.yml, release.yml, ci.json), the weekly upstream check and flake.lock pull request,
@@ -117,22 +117,25 @@ What the server never reads:
 | --- | --- |
 | Outside the roots | Paths and globs are resolved with `realpath`, so a symlink out of the roots is refused. The file is checked again after it is opened. |
 | The key file (`DELEGATE_API_KEY_FILE`) | Refused by real path, and by name when the name is on this list. |
-| Names: `*.env`, `.env*`, `.envrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.netrc`, `.git-credentials`, `.vault-pass*`, `id_*`, `secret*`, `secrets*`, `credentials*`, `*-key`, `*_key`, `*.key` | Likely secrets. `secrets*.yaml` is refused too, even when sops encrypted. |
+| Names: `*.env`, `.env*`, `.envrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.netrc`, `.git-credentials`, `.vault-pass*`, `id_*`, `secret*`, `secrets*`, `credentials*`, `*-key`, `*_key`, `*.key` | Likely secrets. `secrets*.yaml` is refused too, even when sops encrypted. These names and the next row's hold for directories too, with everything under them. A directory that `DELEGATE_ROOTS` names is the exception: set it to work in a project called `secret-santa`. |
 | Names: `*.kdbx`, `*.jks`, `*.keystore`, `*.p8`, `*.p12`, `*.pfx`, `*.pem`, `*.ppk`, `*.tfstate`, `*.tfstate.*`, `*.tfvars` | Keys, key stores and Terraform state. |
 | Anything under `.aws/`, `.kube/`, `.docker/`, `.gnupg/`, `.ssh/`, `.git/`, `.password-store/`, `.config/gh/` | Likely secrets. |
 | Binary files | A NUL byte in the first 8 KiB. |
 
 Globs: `*` and `?` do not match a leading dot, and `**` does not enter dot directories (like the shell). The walk does
 not follow directory symlinks and stops after 500 matches. A glob that reaches outside the roots reports only a count
-("N matches outside the allowed roots"), never names. A file is read at most up to the size limit plus one byte, so a
+("N matches outside the allowed roots"), never names. A name spelled the same always matches, so `app/[id]/page.tsx`
+and `app/[id]/*.tsx` find the directory called `[id]`. A file is read at most up to the size limit plus one byte, so a
 file that grows while it is read is still capped.
 
 The `agent` tool gives the model three tools: `list_dir`, `grep` (a Python regular expression, with an optional file
-name glob and a 20 second limit) and `read_file` (with a line range). They cannot write. They use the same rules as `ask`: the roots, the
-secret names and directories, the key file and the size limits. `list_dir` and `grep` hide the files that `read_file`
-would refuse, so a search does not show a secret's contents. `DELEGATE_MAX_TOTAL_BYTES` is the budget of all tool
-results in one call, and one result is cut at 32 KiB. At the step limit the model must answer with what it found. The
-model decides what to read, so use `private=true` when the project holds code that must not reach a hosted model.
+name glob and a 20 second limit) and `read_file` (with a line range). They cannot write. They use the same rules as
+`ask`: the roots, the secret names and directories, the key file and the size limits. `list_dir` and `grep` hide the
+files that `read_file` would refuse, so a search does not show a secret's contents. When `grep` leaves something out (a
+tree of over 50000 entries, a file over the size limit) its result and the end of the answer say so.
+`DELEGATE_MAX_TOTAL_BYTES` is the budget of all tool results in one call, and one result is cut at 32 KiB. At the step
+limit the model must answer with what it found. The model decides what to read, so use `private=true` when the project
+holds code that must not reach a hosted model.
 
 | Feature | What it does |
 | --- | --- |
@@ -140,7 +143,7 @@ model decides what to read, so use `private=true` when the project holds code th
 | Code index | With `DELEGATE_NARSIL_COMMAND`, the model also has `find_symbols`, `get_symbol_definition`, `find_references` and `impact_of`. narsil-mcp starts once, at the first `agent` call, and indexes the first root. It reads files itself, so lines that name a refused file are dropped, and a definition from a refused file is withheld. The first index takes a while; until then the tools tell the model to use `grep`. |
 | Citation check | Every `path:line` in an answer is checked: the file must be one the server may read and must hold that line. Bad ones are listed after the answer. |
 | Fallbacks | A call stays on the model it fell back to, so an agent does not ask a rate-limited model at every turn. The answer shows the models tried, for example `free/a -> free/b`. |
-| Answer cache | `ask` and `map_files` answers are kept in `$XDG_CACHE_HOME/delegate-mcp` (mode 600). The key holds the model, the prompt and the file contents, so a changed file is asked again. Only answers from the chosen model are kept, not a fallback's. File contents are not stored, but answers can quote them. `agent` is not cached. |
+| Answer cache | `ask` and `map_files` answers are kept in `$XDG_CACHE_HOME/delegate-mcp` (mode 600). The key holds the model, the prompt and the file contents, so a changed file is asked again. Only whole answers from the chosen model are kept: not a fallback's, and not one that was cut off, which ends with a line that says so. File contents are not stored, but answers can quote them. `agent` is not cached. |
 
 Files over a size limit are skipped. Every refusal and skip is listed at the end of the answer. Gateway errors come
 back as a tool error with the HTTP status and a short body. The key is never logged or put in a message.
