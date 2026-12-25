@@ -21,7 +21,7 @@ switchboard/    switchboard and services.switchboard from upstream's repo, a fla
 contexthole/    contexthole and services.contexthole from upstream's repo, a flake input at a release's commit (README.md)
 pixel-theme/    the look of the lab's web pages: random pixel backgrounds and crabs, drawn at build time (README.md)
 vgpu/           the NVIDIA vGPU driver's build as NixOS modules, no driver (README.md)
-checks/         the lint check (deadnix, statix, shellcheck, ruff, actionlint, doc links), delegate-mcp's and the upstream check's tests
+checks/         the lint check (deadnix, statix, nixf-diagnose, shellcheck, ruff, actionlint, doc links), delegate-mcp's and the upstream check's tests
 CLAUDE.md       the rules for AI assistant sessions
 claude/         their working notes, not for humans
 upstream.toml   where each package's new releases come from (.github/workflows/upstream.yml)
