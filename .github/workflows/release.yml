@@ -2,6 +2,8 @@
 # to the lab's attic cache. That is what nix-config's hosts pull: its flake.lock pins a commit of main. Start it by
 # hand on a branch to build everything before a merge, which pushes nothing; the upstream and flake.lock pull requests
 # start it themselves.
+# A run on a branch is on the lab's runners (nix-config, modules/services/ci-runner) when the Actions variable LAB_RUNNERS
+# is `on`. main always builds on GitHub's: nix-config's hosts take what it pushes to the cache.
 name: release
 
 on:
@@ -27,7 +29,7 @@ env:
 jobs:
   # Every output evaluated without building.
   eval:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LAB_RUNNERS == 'on' && github.ref != 'refs/heads/main' && 'lab' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,7 +41,7 @@ jobs:
       - run: nix flake check --no-build --keep-going
 
   list:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LAB_RUNNERS == 'on' && github.ref != 'refs/heads/main' && 'lab' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     outputs:
       checks: ${{ steps.list.outputs.checks }}
@@ -56,7 +58,8 @@ jobs:
   check:
     name: ${{ matrix.name }}
     needs: list
-    runs-on: ${{ matrix.runner }}
+    # An aarch64 check has no runner in the lab.
+    runs-on: ${{ matrix.runner == 'ubuntu-24.04' && vars.LAB_RUNNERS == 'on' && github.ref != 'refs/heads/main' && 'lab' || matrix.runner }}
     # KiCad from source is the long one, an hour or two on a hosted runner when the cache doesn't have it.
     timeout-minutes: 300
     # Holds ATTIC_TOKEN and opens for main only, so a workflow changed on a branch can't read it.
@@ -71,7 +74,7 @@ jobs:
       # Only for the checks in .github/ci.json `freeDisk.checks` (KiCad's and Ghidra's build trees). It takes two to
       # three minutes.
       - name: Free disk space
-        if: ${{ matrix.freeDisk }}
+        if: ${{ matrix.freeDisk && runner.environment == 'github-hosted' }}
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
