@@ -9,7 +9,7 @@ compiling KiCad on every change.
 ## Layout
 
 ```
-flake.nix       packages.x86_64-linux.*, packages.aarch64-linux.contexthole, nixosModules.{balance,contexthole,finance,switchboard,vgpu-host,vgpu-guest}, and checks: every package, Balance's, Finance's and vGPU's checks, delegate-mcp's tests, lint
+flake.nix       packages.x86_64-linux.*, packages.aarch64-linux.contexthole, nixosModules.{balance,contexthole,finance,switchboard,vgpu-host,vgpu-guest}, and checks: every package, Balance's, Finance's and vGPU's checks, delegate-mcp's and the upstream check's tests, lint
 packages.nix    every package and what it's built with
 kicad/          kicad-master, kicad-mcp-pro (+ its Python set, kicad-python), kicad-routing-tools
 rea/            rea, rea-static, ghidra (12.2 with ARCompact)
@@ -21,7 +21,7 @@ switchboard/    switchboard and services.switchboard from upstream's repo, a fla
 contexthole/    contexthole and services.contexthole from upstream's repo, a flake input at a release's commit (README.md)
 pixel-theme/    the look of the lab's web pages: random pixel backgrounds and crabs, drawn at build time (README.md)
 vgpu/           the NVIDIA vGPU driver's build as NixOS modules, no driver (README.md)
-checks/         the lint check (deadnix, statix, shellcheck, ruff, actionlint, doc links) and delegate-mcp's tests
+checks/         the lint check (deadnix, statix, shellcheck, ruff, actionlint, doc links), delegate-mcp's and the upstream check's tests
 claude/         working notes for AI assistant sessions, not for humans
 upstream.toml   where each package's new releases come from (.github/workflows/upstream.yml)
 .github/        CI (workflows/checks.yml, release.yml, ci.json), the weekly upstream check and flake.lock pull request,
@@ -192,7 +192,10 @@ moves it forward.
 ## Upstream updates
 
 Every Monday `upstream.yml` checks each package in `upstream.toml` against its upstream (npm, PyPI, GitHub releases,
-or the newest commit of a branch) and lists them all in the job summary. Behind ones get:
+or the newest commit of a branch) and lists them all in the job summary. It takes the newest one that has been out for
+7 days, so a release that is pulled or found to be malicious in its first days is not packaged. Altirix's own projects
+(Balance, Finance, Switchboard, ContextHole) don't wait. For a fix that can't
+wait, bump the package by hand: the check never proposes an older version than the packaged one. Behind ones get:
 
 - a pull request on `upstream/<package>`, for those nix-update can bump (REA, KiCad MCP Pro, agentgateway, the npm
   servers, whose `package-lock.json` moves to the release's commit too). CI builds it; a patch that no longer applies
@@ -201,13 +204,15 @@ or the newest commit of a branch) and lists them all in the job summary. Behind 
   KiCadRoutingTools (a cargo hash of its own), fdfdb (data that may change format), Balance and Finance (a pnpm deps hash
   that moves with the lockfile).
 
-Both are refreshed, not duplicated, when upstream moves again. To check now:
+Both are refreshed, not duplicated, when upstream moves again. A pull request's branch is only refreshed while it holds
+nothing but the check's own commit. Once someone commits to it or amends it, the check leaves it alone and says so in
+the job summary. After it is merged and the branch is deleted, the next run opens a new one. To check now:
 
 ```sh
 gh workflow run upstream.yml
 ```
 
-Or locally, without touching GitHub:
+To only list the versions, add `-f dry-run=true`, or run it locally:
 
 ```sh
 python3 .github/scripts/upstream.py --dry-run

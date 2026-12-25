@@ -10,7 +10,7 @@ ignore = ["E501"]
 [lint.per-file-ignores]
 ".github/scripts/*.py" = ["S603", "S607"]
 # Tests assert.
-"checks/delegate-mcp.py" = ["S101"]
+"checks/*.py" = ["S101", "S603", "S607"]
 # A NixOS test script asserts, and its driver defines `machine` and `subtest`. The one it runs asks
 # the test's own servers.
 "finance/vm.py" = ["F821", "S101", "S108"]

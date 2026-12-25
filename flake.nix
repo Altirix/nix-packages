@@ -66,6 +66,7 @@
         // {
         lint = import ./checks/lint.nix { inherit self pkgs; };
         delegate-mcp-tests = import ./checks/delegate-mcp.nix { inherit pkgs; };
+        upstream-tests = import ./checks/upstream.nix { inherit pkgs; };
       };
       checks.aarch64-linux = self.packages.aarch64-linux;
 
