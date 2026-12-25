@@ -5,6 +5,7 @@
 Backgrounds are 640x360 and crabs 40x28 pixels, the pages show each pixel at 4 CSS pixels or more.
 Always the same pictures: every random choice has a fixed seed.
 
+    <out>/background/<name>.css                puts it on a page, as custom properties
     <out>/{background,crab}/<name>.png         the picture, an animated PNG when it moves
     <out>/still/{background,crab}/<name>.png   its first frame
     <out>/strip/<name>-<n>.webp                 a background's frames below each other, for background.js
@@ -29,6 +30,7 @@ NIGHT = "0b0c09"
 FRAMES = 16  # of a loop
 LONG = 96  # of one that tells a story
 FRAME_MS = 125  # unless theme.json says otherwise
+LOOKS = ("pixel", "dark", "light")  # what the switch offers
 STRIP = 16  # frames in a file for background.js, WebP ends at 16383 pixels
 TURN = 2 * math.pi / FRAMES
 
@@ -780,6 +782,129 @@ def circuit():
     return frames
 
 
+def noir():
+    """A wet street at night, in black and white: someone waits under a lamp, a crab at their side. The page turns grey
+    with it (noir.css)."""
+    r = random.Random(41)
+    street = 256
+    lamp_x, lamp_y = 196, 112
+    im = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(im)
+    # Houses, the far ones lighter in the mist.
+    for low, high, wall, lit, glow in ((120, 190, 46, 0.1, 120), (70, 160, 22, 0.16, 235)):
+        x = -10
+        while x < W:
+            wide, tall = r.randint(44, 84), r.randint(low, high)
+            top = street - tall
+            d.rectangle([x, top, x + wide, street], fill=wall)
+            d.line([(x, top), (x + wide, top)], fill=wall + 40)
+            if r.random() < 0.4:  # a water tank
+                d.rectangle([x + 12, top - 16, x + 26, top - 5], fill=wall)
+                d.polygon([(x + 11, top - 16), (x + 27, top - 16), (x + 19, top - 23)], fill=wall)
+                d.line([(x + 13, top - 5), (x + 13, top)], fill=wall)
+                d.line([(x + 25, top - 5), (x + 25, top)], fill=wall)
+            for wy in range(top + 9, street - 30, 19):
+                for wx in range(x + 7, x + wide - 10, 14):
+                    on = r.random() < lit
+                    d.rectangle([wx, wy, wx + 7, wy + 11], fill=glow if on else max(0, wall - 16))
+                    if on:  # blinds
+                        for q in range(wy + 1, wy + 11, 2):
+                            d.line([(wx, q), (wx + 7, q)], fill=glow // 3)
+            x += wide + r.choice([0, 0, 3])
+    walls = np.array(im) / 255
+    # The sky: a moon behind clouds.
+    far = np.hypot(XX - 452, YY - 78)
+    clouds = noise(19, 80, 4)
+    sky = np.where(far < 27, 1.0, 0.5 * np.exp(-(far - 27) / 34)) * np.clip(1.5 - clouds * 1.35, 0.1, 1) + 0.09 * clouds
+    scene = np.where(walls > 0, walls, sky)
+    scene = np.where((walls == 0) & (YY > street - 60), np.maximum(scene, 0.1), scene)
+
+    def figure(draw, light):
+        """Drawn for each frame, over the lamp's light."""
+        x, foot = lamp_x + 34, street + 9
+        draw.polygon([(x - 8, foot - 50), (x + 8, foot - 50), (x + 13, foot - 12), (x - 12, foot - 12)], fill=0)  # coat
+        draw.rectangle([x - 7, foot - 12, x - 2, foot], fill=0)
+        draw.rectangle([x + 3, foot - 12, x + 8, foot], fill=0)
+        draw.polygon([(x - 9, foot - 50), (x - 4, foot - 57), (x + 4, foot - 57), (x + 9, foot - 50)], fill=0)  # collar
+        draw.ellipse([x - 5, foot - 68, x + 5, foot - 55], fill=0)
+        draw.rectangle([x - 12, foot - 66, x + 11, foot - 65], fill=0)  # hat
+        draw.polygon([(x - 7, foot - 66), (x - 6, foot - 74), (x, foot - 72), (x + 6, foot - 74), (x + 7, foot - 66)], fill=0)
+        rim = int(255 * light)
+        draw.line([(x - 12, foot - 67), (x - 7, foot - 67), (x - 7, foot - 74)], fill=rim)  # lit from the lamp's side
+        draw.line([(x - 9, foot - 50), (x - 13, foot - 13)], fill=rim)
+        draw.line([(x - 5, foot - 63), (x - 5, foot - 59)], fill=rim)
+        draw.line([(x + 5, foot - 58), (x + 9, foot - 57)], fill=170)  # a cigarette
+        draw.point((x + 10, foot - 57), fill=255)
+        for i, row in enumerate(("...hhhh....", "..hhhhhh...", "#..w..w...#", "##.#..#..##", ".#.#..#..#.", "..#######..", ".#########.", "..#######..", ".#.#...#.#.")):
+            for k, key in enumerate(row):
+                if key != ".":
+                    draw.point((lamp_x - 25 + k, foot - 8 + i), fill=rim if key == "w" else 0)
+
+    def car(draw):
+        x, foot = 408, street + 12
+        draw.polygon(
+            [(x, foot - 16), (x + 22, foot - 19), (x + 34, foot - 34), (x + 66, foot - 35), (x + 84, foot - 20), (x + 100, foot - 17)]
+            + [(x + 103, foot - 5), (x - 2, foot - 5)],
+            fill=6,
+        )
+        draw.line([(x, foot - 17), (x + 22, foot - 20), (x + 34, foot - 35), (x + 66, foot - 36), (x + 84, foot - 21)], fill=190)
+        draw.polygon([(x + 28, foot - 21), (x + 37, foot - 31), (x + 48, foot - 32), (x + 48, foot - 21)], fill=70)
+        draw.polygon([(x + 52, foot - 21), (x + 52, foot - 32), (x + 64, foot - 32), (x + 75, foot - 21)], fill=70)
+        for q in (x + 18, x + 82):
+            draw.ellipse([q - 9, foot - 14, q + 9, foot + 4], fill=0, outline=110)
+            draw.ellipse([q - 3, foot - 8, q + 3, foot - 2], fill=150)
+        draw.ellipse([x - 3, foot - 17, x + 3, foot - 10], fill=255)
+
+    drops = [(r.uniform(0, W + 90), r.uniform(0, H), r.choice((1, 1, 2)), r.random()) for _ in range(330)]
+    rings = [(r.randrange(W), r.randint(street + 16, H - 6), r.randrange(8)) for _ in range(80)]
+    ripple = np.random.default_rng(3).integers(-1, 2, (32, H))
+    frames = []
+    for f in range(32):
+        light = 0.35 if f in (21, 24) else 0.6 if f == 22 else 1.0  # a bad contact
+        dx, dy = XX - lamp_x - 9, YY - lamp_y
+        cone = np.clip(1.15 - np.abs(dx) / (7 + np.maximum(dy, 0) * 0.62), 0, 1) * (dy > 0) * np.exp(-np.maximum(dy, 0) / 210)
+        mist = 0.8 + 0.4 * noise(23, 40, 3)
+        bulb = np.exp(-np.hypot(dx, dy) / 11)
+        beam_x, beam_y = 406 - XX, YY - (street - 2)
+        beam = np.clip(1 - np.abs(beam_y) / (4 + np.maximum(beam_x, 0) * 0.17), 0, 1) * (beam_x > 0) * np.exp(-np.maximum(beam_x, 0) / 120)
+        lit = scene * 0.85 + light * (cone * 0.62 * mist + bulb) + beam * 0.6 * mist
+        ground = YY > street
+        kerb = np.exp(-(((XX - lamp_x - 12) / 62) ** 2) - ((YY - street - 10) / 13) ** 2) * light
+        lit = np.where(ground, 0.05 + kerb * 0.85 + beam * 0.35, lit)
+        # The wet road mirrors what is above it.
+        for row in range(street + 14, H):
+            above = max(0, street - int((row - street - 14) * 1.7) - 2)
+            wave = int(round(2.2 * math.sin(row * 0.9 + f * math.pi / 8))) + ripple[f % 32, row]
+            lit[row] = 0.03 + np.roll(lit[above], wave) * (0.62 - 0.35 * (row - street) / (H - street))
+        lit[street + 13] = 0.5 * lit[street + 12] + 0.1
+        im = Image.fromarray((np.clip(lit, 0, 1) * 255).astype(np.uint8))
+        d = ImageDraw.Draw(im)
+        d.rectangle([lamp_x - 1, lamp_y - 10, lamp_x + 1, street + 9], fill=0)  # the lamp
+        d.line([(lamp_x - 2, lamp_y - 9), (lamp_x - 2, street + 9)], fill=70)
+        d.rectangle([lamp_x - 4, street + 2, lamp_x + 4, street + 9], fill=0)
+        d.line([(lamp_x, lamp_y - 10), (lamp_x + 9, lamp_y - 10)], fill=0, width=2)
+        d.polygon([(lamp_x + 3, lamp_y - 1), (lamp_x + 15, lamp_y - 1), (lamp_x + 11, lamp_y - 9), (lamp_x + 7, lamp_y - 9)], fill=0)
+        d.line([(lamp_x + 4, lamp_y), (lamp_x + 14, lamp_y)], fill=int(255 * light))
+        car(d)
+        figure(d, light)
+        for k in range(26):  # smoke
+            up = (k + f * 26 / 32) % 26
+            d.point((lamp_x + 45 + 3 * math.sin(up / 4 + f * math.pi / 16) + up * 0.2, street - 49 - up * 1.6), fill=int(200 - up * 6))
+        img = ramp(np.array(im) / 255, ["000000", "1e1e1e", "6a6a6a", "b8b8b8", "ffffff"])
+        im = Image.fromarray(img)
+        d = ImageDraw.Draw(im)
+        for x, y, speed, tone in drops:
+            fall = (y + f * speed * H / 16) % H
+            x = (x - fall * 0.22) % (W + 90) - 10
+            d.line([(x, fall), (x - 2, fall + 8 + 3 * speed)], fill=rgb("8c8c8c" if speed == 2 else "4a4a4a" if tone < 0.7 else "6a6a6a"))
+        for x, y, at in rings:
+            age = (f + at) % 8
+            if age < 3:
+                d.line([(x - age - 1, y), (x + age + 1, y)], fill=rgb(("ffffff", "b8b8b8", "6a6a6a")[age]))
+        frames.append(np.array(im))
+    return frames
+
+
 # Crabs, on 40x28. The left half of the plain one, the right half mirrors it.
 CRAB = """
 ..............
@@ -974,6 +1099,7 @@ BACKGROUNDS = dict(
     orbit=orbit,
 ) | {
     "torn-star": torn_star,
+    "noir": noir,
     "white-peacock": lambda: feathers(WHITE_PEACOCK, 1.5, 14),
     "racks-on-fire": racks_on_fire,
 }
@@ -1009,19 +1135,47 @@ def save(out, kind, name, frames, frame_ms):
     frames[0].save(out / kind / f"{name}.png", **animation)
 
 
+def style(name, picture, root):
+    """A background for a page without background.js. With `page`, a filter for all of the page."""
+    lines = [f'  --look-background: url("{root}/background/{name}.png");']
+    lines.append(f'  --look-still: url("{root}/still/background/{name}.png");')
+    if "page" in picture:
+        lines.append(f"  --look-filter: {picture['page']};")
+    return "\n".join([":root {", *lines, "}"]) + "\n"
+
+
 def nginx(theme, root):
-    """The random pick, as nginx configuration: `http.conf` for the http block, `server.conf` for each site."""
-    pick, served = [], []
+    """The random pick and the switch, as nginx configuration: `http.conf` for the http block, `server.conf` for a site."""
+    pick = []
     for kind, pictures in theme.items():
         total = sum(p["weight"] for p in pictures.values())
         names = list(pictures)
         lines = [f"  {100 * pictures[n]['weight'] / total:.2f}% {n};" for n in names[1:]] + [f"  * {names[0]};"]
         pick.append("\n".join([f'split_clients "{kind}$request_id" $pixel_{kind} {{', *lines, "}"]))
-        for still in ("", "still/"):
-            served.append(f"""location = /look/random/{still}{kind}.png {{
-  alias {root}/{still}{kind}/$pixel_{kind}.png;
+    # The choice is for all sites of a domain. No cookie is `pixel`.
+    pick.append('map $host $look_domain {\n  "~^[^.]+\\.(?<look_parent>[^.]+\\..+)$" $look_parent;\n  default $host;\n}')
+    pick.append("map $cookie_look $look {\n  dark dark;\n  light light;\n  default pixel;\n}")
+    # Where a link of the switch goes back to, only ever a page of Kanidm on the same site.
+    pick.append(f'map $request_uri $look_back {{\n  "~^/look/set/({"|".join(LOOKS)})(?<look_page>/ui/.*)$" $look_page;\n  default /;\n}}')
+    # The later steps of a sign-in are answers to a form, a link can't come back to them.
+    pick.append('map $request_method $look_switch {\n  GET "";\n  default hidden;\n}')
+    served = []
+    for path, file in (
+        ("background.css", "background/$pixel_background.css"),
+        ("crab.png", "crab/$pixel_crab.png"),
+        ("still/crab.png", "still/crab/$pixel_crab.png"),
+    ):
+        served.append(f"""location = /look/random/{path} {{
+  alias {root}/{file};
   # The same one for a few minutes, so it stays through the steps of a sign-in.
   expires 5m;
+}}""")
+    for look in LOOKS:
+        served.append(f"""location /look/set/{look}/ {{
+  add_header Set-Cookie "look={look}; Domain=$look_domain; Path=/; Max-Age=31536000; Secure; SameSite=Lax" always;
+  add_header Cache-Control no-store always;
+  absolute_redirect off;
+  return 303 $look_back;
 }}""")
     served.append(f"location /look/ {{\n  alias {root}/;\n  expires 1h;\n}}")
     return "\n".join(pick) + "\n", "\n".join(served) + "\n"
@@ -1041,6 +1195,8 @@ def main():
         for (kind, name), count in frames.items():
             theme[kind][name]["frames"] = count.result()
     (out / "theme.json").write_text(json.dumps(dict(frameMs=FRAME_MS, strip=STRIP, width=W, height=H, **theme), indent=1) + "\n")
+    for name, picture in theme["background"].items():
+        (out / "background" / f"{name}.css").write_text(style(name, picture, "/look"))
     conf = out / "nginx"
     conf.mkdir()
     http, server = nginx(theme, root)

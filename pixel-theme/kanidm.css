@@ -1,6 +1,7 @@
 /* Kanidm's sign-in page in the look of the lab (README.md), served as its /pkg/override.css. The colours are
    Switchboard's: the page is dark in both themes, the card follows the system. No script runs here: what moves is an
    animated picture, and what reacts to you is CSS. */
+@import url("/look/random/background.css");
 @font-face {
   font-family: Pragmasevka;
   font-weight: 400;
@@ -23,8 +24,10 @@
   --look-accent-hover: #334155;
   --look-on-accent: #fff;
   --look-night: #0b0c09;
+  --look-dim: #a3a599;
 }
-[data-bs-theme="dark"] {
+[data-bs-theme="dark"],
+html:has(meta[name="look"][content="dark"]) body {
   --look-card: #1f211c;
   --look-text: #ecede7;
   --look-field: #2a2c26;
@@ -32,6 +35,18 @@
   --look-accent: #cbd5e1;
   --look-accent-hover: #e2e8f0;
   --look-on-accent: #131411;
+}
+/* The plain light page, with the light card also when the system is dark. */
+html:has(meta[name="look"][content="light"]) body {
+  --look-card: #fff;
+  --look-text: #171814;
+  --look-field: #eaeae6;
+  --look-line: #7d7f76;
+  --look-accent: #475569;
+  --look-accent-hover: #334155;
+  --look-on-accent: #fff;
+  --look-night: #e4e5df;
+  --look-dim: #55574e;
 }
 
 body {
@@ -49,7 +64,7 @@ body:has(.form-signin)::before {
   inset: 0;
   z-index: -1;
   /* 640x360, 4 CSS pixels for each of its pixels. */
-  background: var(--look-night) url("/look/random/background.png") center / 2560px 1440px no-repeat;
+  background: var(--look-night) var(--look-background) center / 2560px 1440px no-repeat;
   image-rendering: pixelated;
   transition: filter 0.6s;
 }
@@ -57,6 +72,47 @@ body:has(.form-signin)::before {
   body:has(.form-signin)::before {
     background-size: 5120px 2880px;
   }
+}
+
+/* Some backgrounds change all of the page. */
+html:has(.form-signin):not(:has(meta[name="look"]:not([content="pixel"]))) {
+  filter: var(--look-filter, none);
+}
+
+/* The switch, which nginx adds (kanidm.conf). */
+html:has(meta[name="look"]:not([content="pixel"])) body::before {
+  content: none !important;
+  background: none !important;
+}
+.look-switch {
+  display: none;
+}
+body:has(.form-signin) .look-switch:not([hidden]) {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  padding: 2px;
+  background: var(--look-card);
+  font-size: 12px;
+}
+.look-switch a {
+  padding: 6px 10px;
+  color: var(--look-text);
+  text-decoration: none;
+}
+.look-switch a:hover {
+  background: var(--look-field);
+}
+html:has(meta[name="look"][content="pixel"]) .look-pixel,
+html:has(meta[name="look"][content="dark"]) .look-dark,
+html:has(meta[name="look"][content="light"]) .look-light {
+  background: var(--look-accent);
+  color: var(--look-on-accent);
+}
+.look-switch a:focus-visible {
+  outline: 2px solid var(--look-accent);
+  outline-offset: 3px;
 }
 
 .form-signin {
@@ -131,7 +187,7 @@ body:has(.form-signin) .footer span {
   background: var(--look-night);
 }
 body:has(.form-signin) .footer * {
-  color: #a3a599 !important;
+  color: var(--look-dim) !important;
 }
 
 /* What you do: the crab hops once there is something in the field, and holds still and looks up at the button. The
@@ -159,7 +215,7 @@ body:has(.form-signin) .footer * {
 }
 @media (prefers-reduced-motion: reduce) {
   body:has(.form-signin)::before {
-    background-image: url("/look/random/still/background.png");
+    background-image: var(--look-still);
     transition: none;
   }
   .form-signin .kanidm_logo {

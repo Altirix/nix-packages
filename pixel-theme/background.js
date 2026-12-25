@@ -2,7 +2,8 @@
 //
 //   <script src="/look/background.js" defer></script>
 //
-// Adds one fixed canvas behind the page and touches nothing else. Its files are next to it. ?bg=<name> in the page's
+// Adds one fixed canvas behind the page, and data-background="<name>" on <html> for the page's own style. Setting `hidden`
+// on the canvas stops both, taking it off starts them again. It touches nothing else. Its files are next to it. ?bg=<name> in the page's
 // address picks a background. Under prefers-reduced-motion it is a still picture.
 (() => {
   "use strict";
@@ -135,6 +136,9 @@
     clearInterval(timer);
     timer = 0;
     if (!frames.length) return;
+    document.documentElement.toggleAttribute("data-background", !canvas.hidden);
+    if (canvas.hidden) return;
+    document.documentElement.dataset.background = canvas.dataset.background;
     draw(performance.now());
     if (!still.matches && !document.hidden) timer = setInterval(() => draw(performance.now()), TICK);
   }
@@ -163,6 +167,8 @@
     frames = [read(await picture(`still/background/${name}.png`), 0)];
     resize();
     document.body.prepend(canvas);
+    new MutationObserver(schedule).observe(canvas, { attributeFilter: ["hidden"] });
+    schedule();
     addEventListener("resize", resize);
     addEventListener("pointermove", follow, { passive: true });
     addEventListener("pointerdown", (event) => {

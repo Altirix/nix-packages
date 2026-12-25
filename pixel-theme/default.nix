@@ -9,7 +9,7 @@ stdenvNoCC.mkDerivation {
 
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [ ./draw.py ./theme.json ./background.js ./kanidm.css ./homepage.css ];
+    fileset = lib.fileset.unions [ ./draw.py ./theme.json ./background.js ./kanidm.css ./kanidm.conf ./homepage.css ./homepage.js ];
   };
 
   nativeBuildInputs = [ (python3.withPackages (p: [ p.numpy p.pillow ])) ];
@@ -26,7 +26,8 @@ stdenvNoCC.mkDerivation {
     mkdir -p "$out/share"
     mv look/nginx "$out/nginx"
     mv look "$out/share/pixel-theme"
-    cp background.js kanidm.css homepage.css "$out/share/pixel-theme/"
+    cp kanidm.conf "$out/nginx/"
+    cp background.js kanidm.css homepage.css homepage.js "$out/share/pixel-theme/"
     install -Dm644 -t "$out/share/pixel-theme/fonts" ${switchboard}/internal/portal/static/fonts/pragmasevka-*
     runHook postInstall
   '';
@@ -38,7 +39,8 @@ stdenvNoCC.mkDerivation {
     runHook preInstallCheck
     cd "$out/share/pixel-theme"
     node --check background.js
-    for path in $(grep -oh '/look/[^")]*' ./*.css | sort -u); do
+    node --check homepage.js
+    for path in $(grep -oh '/look/[^")]*' ./*.css background/*.css | sort -u); do
       case "$path" in
         /look/random/*) grep -qF "location = $path " "$out/nginx/server.conf" ;;
         *) test -f ".''${path#/look}" ;;

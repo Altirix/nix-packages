@@ -1,5 +1,6 @@
 /* home.peacocks.me (Homepage 2.8) in the pixel style. Loaded after nix-config's custom.css, which gives the tiles
-   their size on a phone. The background is background.js's canvas. */
+   their size on a phone. homepage.js adds the switch (pixel, dark, light) and sets data-look on <html>,
+   its pixel background is background.js's canvas. */
 @font-face { font-family: Pragmasevka; font-weight: 400; src: url(/look/fonts/pragmasevka-regular.woff2) format("woff2"); }
 @font-face { font-family: Pragmasevka; font-weight: 700; src: url(/look/fonts/pragmasevka-bold.woff2) format("woff2"); }
 
@@ -11,7 +12,66 @@
   --px-muted: #a3a599;
   --px-frame: #475569;
   --px-accent: #cbd5e1;
+  /* The buttons' edges, and what is on a button under the pointer. */
+  --px-lit: #4a4d44;
+  --px-shade: #131411;
+  --px-on: #131411;
+  --px-on-muted: #334155;
+  --px-on-lit: #fff;
+  --px-on-shade: #94a3b8;
+  --px-icon: invert(0.8);
+  --px-on-icon: none;
+  color-scheme: dark;
 }
+
+html[data-look="light"] {
+  --px-page: #eaeae6;
+  --px-card: #fff;
+  --px-hover: #f6f6f3;
+  --px-ink: #171814;
+  --px-muted: #5c5e56;
+  --px-frame: #7d7f76;
+  --px-accent: #475569;
+  --px-lit: #fff;
+  --px-shade: #cfd0c9;
+  --px-on: #fff;
+  --px-on-muted: #e2e8f0;
+  --px-on-lit: #64748b;
+  --px-on-shade: #334155;
+  --px-icon: none;
+  --px-on-icon: invert(1);
+  color-scheme: light !important;
+}
+/* Homepage's own colours for numbers are made for the dark. */
+html[data-look="light"] [data-highlight-level="good"] .service-block-value { color: #047857 !important; }
+html[data-look="light"] [data-highlight-level="warn"] .service-block-value { color: #92400e !important; }
+html[data-look="light"] [data-highlight-level="danger"] .service-block-value { color: #be123c !important; }
+html[data-look="light"] #alerts .service-container .font-thin:only-child::after { color: #047857; }
+html[data-look="light"] #revalidate svg { color: var(--px-ink); }
+html[data-look="light"] .service-icon img[src$="/paperless-ngx.svg"] { filter: none; }
+
+/* The rare noir background: the page is black and white with it, and only what is wrong keeps its red or amber. */
+html[data-background="noir"] {
+  --px-page: #0a0a0a;
+  --px-card: #1f1f1f;
+  --px-hover: #2a2a2a;
+  --px-ink: #ececec;
+  --px-muted: #a3a3a3;
+  --px-frame: #5a5a5a;
+  --px-accent: #d4d4d4;
+  --px-lit: #4a4a4a;
+  --px-shade: #121212;
+  --px-on: #121212;
+  --px-on-muted: #404040;
+  --px-on-shade: #a3a3a3;
+}
+html[data-background="noir"] .service-icon { filter: grayscale(1); }
+html[data-background="noir"] [data-highlight-level="good"] .service-block-value,
+html[data-background="noir"] #alerts .service-container .font-thin:only-child::after { color: var(--px-ink) !important; }
+html[data-background="noir"] .site-monitor-status > .bg-emerald-500 { background: #d4d4d4 !important; }
+
+/* Black icons. */
+.service-card .service-icon img:is([src*="/icons/mdi-"], [src$="/part-db.svg"], [src$="/victoriametrics.svg"]) { filter: var(--px-icon); }
 
 html { background: var(--px-page) !important; }
 body { background: none !important; }
@@ -19,6 +79,27 @@ body { background: none !important; }
 body, body * { font-family: Pragmasevka, monospace !important; }
 
 #__next, #page_wrapper, #inner_wrapper, #page_container { background: none !important; }
+
+/* The plain looks have no picture. */
+canvas[data-background][hidden] { display: none; }
+html:is([data-look="dark"], [data-look="light"]) body::after { display: none; }
+
+/* The switch, above the first card. */
+#inner_wrapper { padding-top: 20px; }
+#look-switch {
+  position: absolute;
+  top: 12px;
+  right: 20px;
+  z-index: 20;
+  display: flex;
+  background: var(--px-card);
+  box-shadow: 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-frame);
+}
+@media (min-width: 640px) { #look-switch { right: max(36px, calc(50% - 604px)); } }
+#look-switch button { color: var(--px-muted); cursor: pointer; font-size: 0.75rem; min-height: 28px; padding: 0 10px; }
+#look-switch button:hover { color: var(--px-ink); }
+#look-switch button[aria-pressed="true"] { background: var(--px-accent); color: var(--px-on); font-weight: 700; }
+#look-switch button:focus-visible { outline: 2px solid var(--px-accent); outline-offset: 4px; }
 
 /* The picture is darker here than on the sign-in page: there is more to read. ::after is above the canvas. */
 body::after {
@@ -45,19 +126,19 @@ body::after {
    down when pressed. */
 [id^="tile-"] .service-card {
   background: var(--px-hover) !important;
-  box-shadow: inset 0 2px #4a4d44, inset 0 -4px #131411, 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-frame) !important;
+  box-shadow: inset 0 2px var(--px-lit), inset 0 -4px var(--px-shade), 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-frame) !important;
   transition: none !important;
   padding-bottom: 6px !important;
 }
 [id^="tile-"] .service-name { font-weight: 700; }
 [id^="tile-"] .service-card:is(:hover, :focus-within) {
   background: var(--px-accent) !important;
-  color: #131411 !important;
-  box-shadow: inset 0 2px #fff, inset 0 -4px #94a3b8, 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-accent) !important;
+  color: var(--px-on) !important;
+  box-shadow: inset 0 2px var(--px-on-lit), inset 0 -4px var(--px-on-shade), 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-accent) !important;
 }
-[id^="tile-"] .service-card:is(:hover, :focus-within) .service-description { color: #334155 !important; }
-[id^="tile-"] .service-card:is(:hover, :focus-within) .service-icon img:is([src*="/icons/mdi-"], [src$="/part-db.svg"], [src$="/victoriametrics.svg"]) { filter: none; }
-[id^="tile-"] .service-card:active { transform: translateY(2px); box-shadow: inset 0 2px #94a3b8, 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-accent) !important; }
+[id^="tile-"] .service-card:is(:hover, :focus-within) .service-description { color: var(--px-on-muted) !important; }
+[id^="tile-"] .service-card:is(:hover, :focus-within) .service-icon img:is([src*="/icons/mdi-"], [src$="/part-db.svg"], [src$="/victoriametrics.svg"]) { filter: var(--px-on-icon); }
+[id^="tile-"] .service-card:active { transform: translateY(2px); box-shadow: inset 0 2px var(--px-on-shade), 0 0 0 2px var(--px-page), 0 0 0 4px var(--px-accent) !important; }
 .service-description { color: var(--px-muted) !important; font-weight: 400 !important; }
 
 /* Headings sit on the picture. */
