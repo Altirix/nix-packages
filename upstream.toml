@@ -1,10 +1,10 @@
 # Where each package's new releases come from, checked every Monday by .github/workflows/upstream.yml
-# (.github/scripts/upstream.py).
+# (.github/scripts/upstream.py). Only what has been out for 7 days counts.
 #
 # Where to look, one of:
-#   npm = "<package>"             the registry's latest version
-#   pypi = "<project>"            PyPI's latest version
-#   github-release = "<o>/<r>"    the latest release's tag, tag-regex picks the version out of it
+#   npm = "<package>"             the registry's highest version, up to its `latest` tag
+#   pypi = "<project>"            PyPI's highest version
+#   github-release = "<o>/<r>"    the highest release's tag, tag-regex picks the version out of it
 #   github-branch = "<o>/<r>"     the newest commit of `branch` (the default branch without one)
 #   gitlab-branch = "<path>"      the same on gitlab.com
 # current: the attribute that holds what's packaged now, `version` unless given. A commit may be shortened.

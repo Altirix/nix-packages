@@ -1,5 +1,6 @@
 # Every Monday, each package in upstream.toml against its upstream (.github/scripts/upstream.py): a pull request
-# bumping the ones nix-update can, an issue for the rest. The job summary lists every package.
+# bumping the ones nix-update can, an issue for the rest. A release counts once it is 7 days old, and a branch someone
+# committed to is left alone. The job summary lists every package.
 # Needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
 name: upstream
 
@@ -7,6 +8,11 @@ on:
   schedule:
     - cron: "43 4 * * 1"
   workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only list the versions, open and push nothing
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,10 +30,13 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The script compares the branches it opened with main.
+          fetch-depth: 0
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
-      - run: python3 .github/scripts/upstream.py
+      - run: python3 .github/scripts/upstream.py ${{ inputs.dry-run && '--dry-run' || '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.event.repository.default_branch }}
