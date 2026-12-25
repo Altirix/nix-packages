@@ -18,7 +18,7 @@ Last update: 2026-12-25.
 | --- | --- |
 | Pinned Balance commit | See `balance/default.nix`. |
 | Consumer | nix-config, behind its edge host: `https = false`, `trustedProxies`, `trustedProxyHops = 2`. |
-| Real deploy | None. No NixOS host runs the module. |
+| Real deploy | The lab's `balance` VM runs the module, behind the edge host. |
 | Other systems | Only `x86_64-linux` is built. The module stops with a message on other systems. |
 
 ## What was proven
@@ -36,8 +36,8 @@ All runs were in a cloud container without KVM, on the pinned commit.
 | Behind a proxy, Caddy gives the API the client address that the proxy saw. No other client can set it. | Proven (`balance-forwarded-for`) |
 | Caddy behind nginx on a different host: https at nginx, the live stream, a limit for each client | Proven in the `balance` check of nix-config (emulation) |
 | Node fails with `MemoryDenyWriteExecute` | Proven with the kernel switch, not with systemd |
-| A real certificate for Caddy, HTTP/3, the firewall | Not proven |
-| sops-nix and agenix files, an external Postgres, an S3 store | Not proven. Only evaluated. |
+| A real certificate for Caddy, HTTP/3 | Not proven. The lab's VM serves plain HTTP behind its edge. |
+| agenix files, an external Postgres, an S3 store | Not proven. Only evaluated. |
 | The Ollama scan on a GPU, the hosted scan | Not proven |
 | An update from 0.7.2 to 0.8.0 dumps the database first, and the dump restores | Proven (`balance-vm-test`, 2026-12-25, emulation) |
 | Rollbacks, backups of the attachment files | Not proven |
@@ -62,5 +62,4 @@ Without KVM, the start of the API can take more than one minute. A slow host can
 
 | Item | Detail |
 | --- | --- |
-| First real deploy | Check the certificate at the front proxy, the migrations, the worker, and one group link. |
 | `config/Caddyfile` changes upstream | `balance/caddy.nix` stops the build when a line that it replaces is gone. Then update `caddy.nix`. |
