@@ -1,2 +1,5 @@
 result
 result-*
+
+# Python bytecode, from a test run outside nix.
+__pycache__/
