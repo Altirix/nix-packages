@@ -1,7 +1,7 @@
 # End-to-end smoke test of the built packages, run in the Nix build sandbox (no VM, no KVM needed): a throw-away
 # Postgres on a unix socket with peer authentication (as the module sets it up), the migration job, the API, Caddy with
 # the site the module generates, balance-admin and the worker. Run by smoke.nix, which sets the variables.
-# shellcheck shell=bash disable=SC2154 # site, share, web, groupCreation, demo and out come from the derivation.
+# shellcheck shell=bash disable=SC2154 # site, backup, share, web, groupCreation, demo and out come from the derivation.
 set -euo pipefail
 
 work=$TMPDIR/balance
@@ -36,8 +36,15 @@ createdb -h "$work/sock" balance
 # The URL form the module writes: no password, the socket folder in `host`.
 export DATABASE_URL="postgresql://$user@localhost/balance?host=$work/sock"
 
-step "balance-migrate"
+step "balance-migrate, with a dump before it and none when nothing is pending"
+backup() { PGHOST=$work/sock DATABASE=balance BACKUP_DIR=$work/dumps KEEP_DAYS=14 bash -euo pipefail "$backup"; }
+mkdir "$work/dumps"
+backup
+[ "$(find "$work/dumps" -name 'balance-*.dump' | wc -l)" = 1 ]
 balance-migrate
+sleep 1
+backup
+[ "$(find "$work/dumps" -type f | wc -l)" = 1 ]
 tables=$(psql -h "$work/sock" -d balance -Atc "select count(*) from information_schema.tables where table_schema = 'public'")
 echo "tables after migrations: $tables"
 [ "$tables" -ge 5 ]

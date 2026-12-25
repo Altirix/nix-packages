@@ -214,6 +214,7 @@ in
   balance-assertions = pkgs.writeText "balance-assertions" (lib.concatStringsSep "\n\n" [
     (expectAssertion "storage" { services.balance = base // { storage.createLocally = false; }; } "storage.s3.endpoint")
     (expectAssertion "database" { services.balance = base // { database.createLocally = false; }; } "database.urlFile")
+    (expectAssertion "backup" { services.balance = base // { database = { createLocally = false; urlFile = "/x"; }; backup.enable = true; }; } "local database only")
     (expectAssertion "anthropic" { services.balance = base // { scan.provider = "anthropic"; }; } "apiKeyFile")
     (expectAssertion "hops without a proxy" { services.balance = base // { trustedProxyHops = 2; }; } "trustedProxies must then list")
     (expectAssertion "a proxy without hops" { services.balance = base // { trustedProxies = [ "192.0.2.1" ]; }; } "trustedProxies must then list")

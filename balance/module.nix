@@ -226,6 +226,12 @@ let
 
   dbUnits = optional cfg.database.createLocally "postgresql.service";
 
+  backup = pkgs.writeShellApplication {
+    name = "balance-backup";
+    runtimeInputs = [ pkgs.coreutils pkgs.findutils config.services.postgresql.package cfg.package ];
+    text = builtins.readFile ./backup.sh;
+  };
+
   balanceAdmin = pkgs.writeShellScriptBin "balance-admin" ''
     # Runs the operator tool as the service user, with the API's settings and credentials, in a transient unit.
     if [ "$(id -u)" != 0 ]; then
@@ -511,6 +517,28 @@ in
       };
     };
 
+    backup = {
+      enable = mkOption {
+        type = types.bool;
+        default = cfg.database.createLocally;
+        defaultText = literalExpression "config.services.balance.database.createLocally";
+        description = ''
+          Dump the local database before a start that migrates it. The dumps are on this host only, and they are not a
+          nightly backup.
+        '';
+      };
+      directory = mkOption {
+        type = types.path;
+        default = "/var/backup/balance";
+        description = "Where the dumps go. Only the service user and root can read it.";
+      };
+      keepDays = mkOption {
+        type = types.ints.positive;
+        default = 14;
+        description = "Days a dump is kept. Old ones go with the next dump, so the newest one always stays.";
+      };
+    };
+
     storage = {
       path = mkOption {
         type = types.path;
@@ -750,6 +778,10 @@ in
           message = "services.balance: database.urlFile is only for an external database. Set database.createLocally = false, or remove it.";
         }
         {
+          assertion = !cfg.backup.enable || cfg.database.createLocally;
+          message = "services.balance: backup.enable dumps a local database only. Back up an external one where it runs.";
+        }
+        {
           assertion =
             cfg.storage.createLocally
             || (
@@ -915,6 +947,37 @@ in
           message = "services.balance: with a local database, database.name must equal user (ensureDBOwnership gives a role the database of its own name).";
         }
       ];
+    })
+
+    (mkIf cfg.backup.enable {
+      systemd.tmpfiles.settings.balance.${cfg.backup.directory}.d = {
+        inherit (cfg) user group;
+        mode = "0700";
+      };
+
+      systemd.services.balance-backup-migrate = {
+        description = "Dump of the Balance database before its migrations";
+        after = dbUnits;
+        requires = dbUnits;
+        environment = {
+          NODE_ENV = "production";
+          DATABASE_URL = databaseUrl;
+          DATABASE = cfg.database.name;
+          BACKUP_DIR = cfg.backup.directory;
+          KEEP_DAYS = toString cfg.backup.keepDays;
+        };
+        serviceConfig = removeAttrs hardening [ "LoadCredential" "EnvironmentFile" ] // {
+          Type = "oneshot";
+          ExecStart = lib.getExe backup;
+          RestrictAddressFamilies = [ "AF_UNIX" ];
+          ReadWritePaths = [ cfg.backup.directory ];
+        };
+      };
+      # Migrations only go forward. `wants`: a full disk does not keep the app off.
+      systemd.services.balance-migrate = {
+        wants = [ "balance-backup-migrate.service" ];
+        after = [ "balance-backup-migrate.service" ];
+      };
     })
 
     (mkIf (cfg.reverseProxy == "caddy") {

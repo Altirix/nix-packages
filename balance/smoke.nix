@@ -27,6 +27,7 @@ pkgs.runCommand "balance-smoke-${groupCreation}"
       pkgs.jq
     ];
     inherit site groupCreation demo web;
+    backup = ./backup.sh;
     share = "${server}/share/balance";
     limits = if limitsFile == null then "${server}/share/balance/limits.json" else limitsFile;
   }
