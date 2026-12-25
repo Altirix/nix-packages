@@ -56,10 +56,10 @@ let
 in
 python.pkgs.buildPythonApplication (finalAttrs: {
   pname = "kicad-mcp-pro";
-  version = "4.30.4";
+  version = "4.33.1";
   pyproject = true;
 
-  src = pypi "kicad_mcp_pro" finalAttrs.version "sha256-0DJBIFHVcmGQUkvGEYCSINKMGdM646L5idRzKygqQ94=";
+  src = pypi "kicad_mcp_pro" finalAttrs.version "sha256-bDgn0RwkqU4tWrLZdr4UBSENOB4L5iXulf/kXpy8kKY=";
 
   build-system = [ python.pkgs.hatchling ];
 
@@ -82,6 +82,7 @@ python.pkgs.buildPythonApplication (finalAttrs: {
     cryptography
     defusedxml
     idna
+    jsonschema
     kicad-python
     kicad-sch-api
     mcp
@@ -112,7 +113,7 @@ python.pkgs.buildPythonApplication (finalAttrs: {
     # turning a footprint asked for (pcb_place_component with rotation_deg).
     ./kicad-mcp-pro-protobuf.patch
     # What agents ran into on real boards: pcb_delete_items couldn't clear every track (all_of), and run_drc
-    # returned KiCad's whole report and every finding (a summary unless detail=true).
+    # returned KiCad's whole report and every finding by default (now the first 10, detail_limit=null for all).
     ./kicad-mcp-pro-tool-fixes.patch
     # Git with the project's remote, which it had none of: vcs_fetch, vcs_branch, vcs_pull (a merge, undone on a
     # conflict) and vcs_push (never forced). Remote branches are always named, .git/config may be read-only.
