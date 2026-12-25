@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run by .github/workflows/release.yml after a check: pushes what its build made to the attic cache (nix-config's
-# modules/services/cache). Without $ATTIC_TOKEN (forks, Dependabot) it pushes nothing.
+# modules/services/cache). Without $ATTIC_TOKEN (forks, Dependabot, branches) it pushes nothing.
 #
 # Only the paths this job built: no signature (a path with one came from a cache, cache.nixos.org or the lab's) and
 # not a download. A download is the output of a fixed-output derivation (a source, a pnpm store): anyone can fetch it

@@ -161,7 +161,7 @@ Two workflows. Both end in a job named `checks-passed`, which fails when any oth
 | Workflow | Runs on | Does | Time |
 |---|---|---|---|
 | `checks.yml` | each pull request | evaluates every output, builds the checks in `.github/ci.json` `quick` | a few minutes |
-| `release.yml` | each push to `main`; by hand on a branch | builds every check, each in its own job (the one for aarch64 on an ARM runner), and pushes what built to the cache | under an hour from the cache, KiCad from source takes longer |
+| `release.yml` | each push to `main`; by hand on a branch | builds every check, each in its own job (the one for aarch64 on an ARM runner). On `main` it pushes what built to the cache | under an hour from the cache, KiCad from source takes longer |
 
 A pull request runs only the fast checks. A package that evaluates but does not build fails on `main`. To build
 everything before a merge, start `release.yml` on the branch:
@@ -179,8 +179,9 @@ The upstream and flake.lock pull requests start `release.yml` themselves.
 | `quick` | the checks a pull request builds. Keep them to a few minutes. |
 | `freeDisk.checks` | the checks whose closures outgrow the runner's free disk (KiCad, Ghidra). Only their jobs delete the runner's preinstalled tools, which takes two to three minutes. Add a check here when its job runs out of disk. |
 
-The cache is `https://cache.peacocks.me/ci` (nix-config's `modules/services/cache`). Without the `ATTIC_TOKEN` secret
-nothing is pushed. With the `ATTIC_PUBLIC_KEY` variable the jobs also pull from it, so only what changed rebuilds.
+The cache is `https://cache.peacocks.me/ci` (nix-config's `modules/services/cache`). Only runs on `main` push to it: a
+branch's build is made again after the merge. A failed push is a warning. Without the `ATTIC_TOKEN` secret nothing is
+pushed. With the `ATTIC_PUBLIC_KEY` variable the jobs also pull from it, so only what changed rebuilds.
 
 Pushes to `main` are what nix-config uses: its `flake.lock` pins a commit of `main`, and its own weekly lock update
 moves it forward.
@@ -211,6 +212,7 @@ python3 .github/scripts/upstream.py --dry-run
 
 Repository settings this needs:
 
-- Secret `ATTIC_TOKEN` and variable `ATTIC_PUBLIC_KEY`, as in nix-config.
+- Secret `ATTIC_TOKEN` in an environment `cache` that only opens for `main`, and variable `ATTIC_PUBLIC_KEY`, as in
+  nix-config.
 - Settings, Actions, General: "Allow GitHub Actions to create and approve pull requests", for the weekly lock update
   and the upstream bumps.
