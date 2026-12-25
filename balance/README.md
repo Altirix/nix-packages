@@ -17,6 +17,7 @@ No production host runs this module yet.
 | `prune-node-modules.sh`                 | Cuts the server's `node_modules` down to what it runs.                        |
 | `web.nix`                               | `balance-web`: the web app's static files.                                    |
 | `module.nix`                            | The NixOS module.                                                             |
+| `backup.sh`                             | The dump of the database before its migrations.                               |
 | `caddy.nix`                             | The Caddy site, cut from upstream's `config/Caddyfile`.                       |
 | `checks.nix`                            | The smoke, module and assertion checks (flake checks, so CI runs them).       |
 | `smoke.nix`, `smoke.sh`                 | The smoke test in the build sandbox.                                          |
@@ -28,6 +29,7 @@ No production host runs this module yet.
 | Piece                     | What it is                                                                                                |
 | ------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `balance-migrate.service` | One-shot job. Applies the database migrations. The API and the worker start after it.                     |
+| `balance-backup-migrate.service` | Dumps the local database to `/var/backup/balance` when a migration is pending. Runs before `balance-migrate`. |
 | `balance-api.service`     | The HTTP API on `127.0.0.1:8787`. It counts as started once `/v1/healthz` answers.                        |
 | `balance-worker.service`  | Recurring bills, exchange rates, retention, attachment clean up, demo group resets.                       |
 | `services.postgresql`     | A local database `balance` with a role `balance`. Peer login over the unix socket, so no password exists. |
@@ -106,6 +108,9 @@ fetches the binaries of the build platform.
 | `logLevel`                        | `info`                         | Log level of the API and the worker.                                                    |
 | `database.createLocally`          | `true`                         | Local Postgres with peer login.                                                         |
 | `database.urlFile`                | none                           | File with a full `DATABASE_URL`, for an existing Postgres.                              |
+| `backup.enable`                   | `database.createLocally`       | Dump the local database before each migration. See "Upgrades and rollbacks".            |
+| `backup.directory`                | `/var/backup/balance`          | Where those dumps go.                                                                   |
+| `backup.keepDays`                 | `14`                           | Days that a dump is kept. Old dumps go with the next dump, so the newest one stays.     |
 | `storage.createLocally`           | `true`                         | Files in `/var/lib/balance/files`.                                                      |
 | `storage.path`                    | read only                      | Where those files are, for a backup.                                                    |
 | `storage.s3.*`                    | none                           | `endpoint`, `bucket`, `region`, `accessKeyFile`, `secretKeyFile` for an S3 store.       |
@@ -284,6 +289,22 @@ Accounts lock a member's payment details. They sign in with passkeys, and with a
 
 Do not change `accounts.origin` later. Every person then signs in again with a recovery code.
 
+## Notifications
+
+Members can turn on notifications for a device. This is on by default. The worker sends them, encrypted, to the push
+service of the browser. It needs outbound HTTPS to the hosts in "Notifications" of upstream's deploy/README.md. The
+server makes its own keys and keeps them in the database. To turn notifications off, set the same value for both
+units:
+
+```nix
+{
+  services.balance = {
+    api.settings.PUSH_ENABLED = "false";
+    worker.settings.PUSH_ENABLED = "false";
+  };
+}
+```
+
 ## Public demo group
 
 The server can offer one public demo group, so a visitor can try the app before making a group. It is off by
@@ -430,9 +451,26 @@ nix flake update nix-packages
 sudo nixos-rebuild switch --flake .#<host>
 ```
 
-The migration job runs before the new API starts. Migrations only go forward. A rollback to an older generation runs
-older code on the newer schema, which may fail. So take a database dump before an upgrade that has new migrations.
-Roll back the code with `nixos-rebuild switch --rollback`. Restore the dump if the older code does not start.
+The migration job runs before the new API starts. Migrations only go forward. An older release may not work on the
+newer schema. So the module dumps the local database before a start that has migrations to apply. The dump is in
+`/var/backup/balance`. A start without a new migration makes no dump. The very first start dumps the empty database.
+
+If the dump fails, `balance-backup-migrate` fails and the update continues. Thus a full disk does not keep the app off.
+Look at the unit after an update. These dumps are on the same host and do not replace the backups above. The newest
+one stays until the next migration, also with data that people deleted since.
+
+With an external database, dump it yourself before an update that has new migrations.
+
+To go back to an older release, deploy that release. Then put the dump from before the update back. Changes made after
+the dump are lost:
+
+```sh
+sudo systemctl stop balance-api balance-worker
+sudo -u postgres dropdb balance
+sudo -u postgres createdb --owner=balance balance
+sudo -u balance pg_restore --no-owner --exit-on-error --dbname=balance /var/backup/balance/<file>
+sudo systemctl start balance-api balance-worker
+```
 
 ## Checks
 
@@ -451,7 +489,7 @@ nix build -L .#checks.x86_64-linux.balance-smoke-open
 | `balance-forwarded-for`                                                     | Reads the `X-Forwarded-For` header that Caddy gives the API, alone and behind a proxy.                                                                                               |
 | `balance-module-local`, `balance-module-external`, `balance-module-proxied` | Evaluates three host configurations. Looks for secrets in the unit files. Checks the Caddy config with `caddy adapt`, and `DEMO_GROUP` for the API, the worker, and `balance-admin`. |
 | `balance-assertions`                                                        | A wrong combination stops with the message of the module.                                                                                                                            |
-| `balance-vm-test` (not a check)                                             | Boots a NixOS VM with the module: migrations, the API through Caddy, `balance-admin`, a join, the demo group, the worker.                                                            |
+| `balance-vm-test` (not a check)                                             | Boots a NixOS VM with the release before this one, updates it, finds the dump, and checks the new release: migrations, the API through Caddy, `balance-admin`, a join, the demo group, the worker.                                                            |
 
 Each check is a CI job. The VM test is not a CI job, because it needs KVM:
 

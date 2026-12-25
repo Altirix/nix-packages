@@ -2,7 +2,7 @@
 
 Read `balance/README.md` first. This file has what a new session needs and a human does not.
 
-Last update: 2026-12-06.
+Last update: 2026-12-25.
 
 ## Rules from the owner
 
@@ -39,7 +39,8 @@ All runs were in a cloud container without KVM, on the pinned commit.
 | A real certificate for Caddy, HTTP/3, the firewall | Not proven |
 | sops-nix and agenix files, an external Postgres, an S3 store | Not proven. Only evaluated. |
 | The Ollama scan on a GPU, the hosted scan | Not proven |
-| Backups, restore, upgrades, rollbacks | Not proven |
+| An update from 0.7.2 to 0.8.0 dumps the database first, and the dump restores | Proven (`balance-vm-test`, 2026-12-25, emulation) |
+| Rollbacks, backups of the attachment files | Not proven |
 | A build on a system that is not `x86_64-linux` | Not tried. The pnpm store hash can differ. |
 
 ## How to run the checks in a cloud session
@@ -51,7 +52,7 @@ All runs were in a cloud container without KVM, on the pinned commit.
 | Run one check | `nix build -L .#checks.x86_64-linux.balance-forwarded-for` |
 | Let a fetch in the sandbox use the network | Add `--option extra-sandbox-paths /root/.ccr/ca-bundle.crt`. Without it, the pnpm fetch stops at `downloaded 0`: the proxy of the session signs TLS again. |
 | Get a source hash without the GitHub tarball | `git archive <rev> \| tar -x -C <dir>/source`, then `nix hash path <dir>/source` and `nix store add --name source <dir>/source`. |
-| Run the VM test without KVM | `nix build -L .#balance-vm-test --option system-features "nixos-test kvm benchmark big-parallel"`. It takes about 10 minutes. |
+| Run the VM test without KVM | `nix build -L .#balance-vm-test --option system-features "nixos-test kvm benchmark big-parallel"`. It takes about 10 minutes, and builds the release before the pinned one too. |
 | Try a change in nix-config before a push | In nix-config: `--override-input nix-packages path:<this checkout> --no-write-lock-file` |
 
 Without KVM, the start of the API can take more than one minute. A slow host can need a longer `TimeoutStartSec` on
