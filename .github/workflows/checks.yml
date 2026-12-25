@@ -1,6 +1,8 @@
 # Dev CI, on every pull request: the fast checks, a few minutes in all. Every output is evaluated without building,
 # and the checks in .github/ci.json `quick` are built. release.yml builds every check on main, and on a branch when
 # started by hand.
+# On the lab's runners (nix-config, modules/services/ci-runner) when the Actions variable LAB_RUNNERS is `on`, but a
+# fork's pull request always on GitHub's. That is only for its queue: the lab's runners refuse a fork's job themselves.
 name: checks
 
 on:
@@ -17,7 +19,7 @@ concurrency:
 jobs:
   # Every output evaluated without building.
   eval:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LAB_RUNNERS == 'on' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && 'lab' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,7 +31,7 @@ jobs:
       - run: nix flake check --no-build --keep-going
 
   quick:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LAB_RUNNERS == 'on' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && 'lab' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
