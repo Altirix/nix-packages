@@ -89,7 +89,7 @@ This flake builds the packages for `x86_64-linux` only.
 | `sso.clientSecretFile` | none                | File with the client secret.                                                                 |
 | `sso.name`           | `SSO`                 | Name of the provider on the sign-in button.                                                  |
 | `sso.allowedGroups`  | none                  | Groups that may sign in.                                                                     |
-| `sso.sessionDays`    | `30`                  | Days until a browser has to sign in again.                                                   |
+| `sso.sessionDays`    | `1`                   | Days until Finance asks the provider again.                                                  |
 | `credentialsKeyFile` | `null`                | File with the key that encrypts the provider keys. `null`: no provider can be connected.     |
 | `eodhdKeyFile`       | `null`                | File with the EODHD key. `null`: no daily prices for accounts kept from files, and no benchmark. |
 | `backup.enable`      | `true`                | Dumps each night and before a new release.                                                   |

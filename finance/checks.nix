@@ -43,6 +43,7 @@ in
     grep -q '^LoadCredential=SSO_CLIENT_SECRET:/run/secrets/finance-sso-secret' "$unit"
     grep -q '^Environment="SSO_ISSUER=https://idm.example.org/oauth2/openid/finance"' "$unit"
     grep -q '^Environment="SSO_ALLOWED_GROUPS=a@idm.example.org,b@idm.example.org"' "$unit"
+    grep -q '^Environment="SSO_SESSION_DAYS=1"' "$unit"
     if grep -q 'CREDENTIALS_KEY=\|CLIENT_SECRET=\|EODHD' "$unit"; then exit 1; fi
 
     caddy adapt --config "$caddyConfig" --adapter caddyfile > adapted.json

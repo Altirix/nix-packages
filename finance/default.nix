@@ -8,7 +8,7 @@
 # then copy the hash from the mismatch error. The pnpm deps hash moves only when pnpm-lock.yaml does: then set it to ""
 # too and build again. `localSrc` builds a local checkout or `git archive` export instead of the fetch.
 let
-  version = "0-unstable-2026-12-22";
+  version = "0-unstable-2026-12-25";
   src =
     if localSrc != null then
       localSrc
@@ -16,8 +16,8 @@ let
       fetchFromGitHub {
         owner = "Altirix";
         repo = "Finance";
-        rev = "80c4896694a3d7771e9f1127c0e299e9eb0b5ec1";
-        hash = "sha256-qWeZPUhBsOEJqaXmFolbNmuHoKEhVfbiXBZi8a6fWB8=";
+        rev = "273a04b92abbb5b846a9c6a2a2c64ce59ea0cb78";
+        hash = "sha256-RBHuKel9pVMA8ZC5olmguu3dzBAu5NgctxwKk6AaIoU=";
       };
   pnpmDeps = callPackage ./pnpm-deps.nix {
     inherit src version;

@@ -174,8 +174,8 @@ in
       };
       sessionDays = mkOption {
         type = types.ints.positive;
-        default = 30;
-        description = "Days until a browser has to sign in again.";
+        default = 1;
+        description = "Days until Finance asks the provider again. It does not hear when the session there ends.";
       };
     };
 
