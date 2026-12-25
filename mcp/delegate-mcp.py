@@ -61,6 +61,7 @@ SECRET_DIRS = (
 )
 MAX_FILES = 500  # matches taken from the paths of one call
 BINARY_PROBE = 8192
+BINARY = "skipped, binary"
 MAX_WALK = 50000  # directory entries looked at by the glob walk of one pattern, so a huge tree cannot hang a call
 RESULT_MAX = 32768  # bytes of one agent tool result
 MAX_LIST = 500  # entries one list_dir shows
@@ -155,17 +156,20 @@ def inside(path, root):
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
-def secret_reason(path):
+def secret_reason(path, rts):
+    """Why this path is refused by name, or "". SECRET_NAMES holds for every directory on the way too, except a root
+    that DELEGATE_ROOTS names and what is above it: the owner chose that one."""
     parts = Path(path).parts
     dirs = [d.lower() for d in parts[:-1]]
     for seq in SECRET_DIRS:
         n = len(seq)
         if any(tuple(dirs[i:i + n]) == seq for i in range(len(dirs) - n + 1)):
             return f"inside {'/'.join(seq)}/"
-    name = parts[-1].lower() if parts else ""
-    for pattern in SECRET_NAMES:
-        if fnmatch.fnmatchcase(name, pattern):
-            return f"name matches {pattern}"
+    named = [len(Path(r).parts) for r in rts if inside(path, r)] if env("DELEGATE_ROOTS") else []
+    for i in range(max(named, default=0), len(parts)):
+        for pattern in SECRET_NAMES:
+            if fnmatch.fnmatchcase(parts[i].lower(), pattern):
+                return f"name matches {pattern}" if i == len(parts) - 1 else f"inside {parts[i]}/, which matches {pattern}"
     return ""
 
 
@@ -187,7 +191,7 @@ def vet(spec_path, rts):
     if not any(inside(real, r) for r in rts):
         return None, "outside the allowed roots"
     for p in (os.path.abspath(spec_path), real):
-        why = secret_reason(p)
+        why = secret_reason(p, rts)
         if why:
             return None, f"refused, {why}"
     if real == key_file()[0]:
@@ -198,8 +202,9 @@ def vet(spec_path, rts):
 
 
 def part_match(pattern, name):
-    # Like glob: a wildcard does not match a leading dot, so `*` skips .env and `**` skips .git.
-    return (not name.startswith(".") or pattern.startswith(".")) and fnmatch.fnmatchcase(name, pattern)
+    # Like glob: a wildcard does not match a leading dot, so `*` skips .env and `**` skips .git. A name spelled the
+    # same always fits, so app/[id]/*.tsx finds the directory that is called [id].
+    return name == pattern or (not name.startswith(".") or pattern.startswith(".")) and fnmatch.fnmatchcase(name, pattern)
 
 
 def match(pat, name):
@@ -227,7 +232,11 @@ def expand(spec, rts):
     after MAX_FILES matches or MAX_WALK entries. Returns (matches inside the roots, count outside, cut short)."""
     full = spec if os.path.isabs(spec) else os.path.join(rts[0], spec)
     parts = [p for p in full.split(os.sep) if p]
-    cut = next(i for i, p in enumerate(parts) if any(c in p for c in "*?["))
+    # The root is a directory, not a pattern, also when its own name has a bracket.
+    fixed = max((len(Path(r).parts) - 1 for r in rts if inside(full, r)), default=0)
+    cut = next((i for i, p in enumerate(parts) if i >= fixed and any(c in p for c in "*?[")), None)
+    if cut is None:
+        return [], 0, False
     pat = parts[cut:]
     base = os.path.realpath(os.sep + os.sep.join(parts[:cut]))
     found, seen, short = [], 0, False
@@ -263,7 +272,7 @@ def read_capped(real, rts, key_id, max_file):
             now = real
         if not any(inside(now, r) for r in rts):
             return None, "outside the allowed roots"
-        why = secret_reason(now)
+        why = secret_reason(now, rts)
         if why:
             return None, f"refused, {why}"
         if key_id == (st.st_dev, st.st_ino):
@@ -293,7 +302,9 @@ def gather(paths):
     files, notes, seen, total = [], [], set(), 0
     candidates = []
     for spec in paths:
-        if any(c in spec for c in "*?["):
+        full = spec if os.path.isabs(spec) else os.path.join(rts[0], spec)
+        # A file that is really called [id].tsx is that file, not a pattern.
+        if any(c in spec for c in "*?[") and not os.path.isfile(full):
             matches, outside, short = expand(spec, rts)
             if outside:
                 # A count only: names outside the roots must not reach the caller.
@@ -304,7 +315,7 @@ def gather(paths):
                 notes.append(f"{spec}: no match")
             candidates += matches
         else:
-            candidates.append(spec if os.path.isabs(spec) else os.path.join(rts[0], spec))
+            candidates.append(full)
     if len(candidates) > MAX_FILES:
         notes.append(f"only the first {MAX_FILES} of {len(candidates)} matches are used")
         candidates = candidates[:MAX_FILES]
@@ -325,7 +336,7 @@ def gather(paths):
             notes.append(f"{shown}: skipped, would pass the {max_total} byte total limit")
             continue
         if b"\0" in data[:BINARY_PROBE]:
-            notes.append(f"{shown}: skipped, binary")
+            notes.append(f"{shown}: {BINARY}")
             continue
         total += len(data)
         files.append((shown, data.decode("utf-8", errors="replace")))
@@ -378,16 +389,18 @@ async def gateway(method, path, payload=None):
 
 
 async def chat(payload):
-    """One chat completion. Returns (message, input tokens, output tokens), the counts None when not reported."""
+    """One chat completion. Returns (message, finish reason, input tokens, output tokens), None for what is not
+    reported."""
     data = await gateway("POST", "/chat/completions", payload)
     try:
-        message = data["choices"][0]["message"]
+        choice = data["choices"][0]
+        message = choice["message"]
     except (KeyError, IndexError, TypeError):
         raise DelegateError("gateway answer has no choices[0].message") from None
     if not isinstance(message, dict):
         raise DelegateError("gateway answer has no choices[0].message") from None
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
-    return message, count(usage.get("prompt_tokens")), count(usage.get("completion_tokens"))
+    return message, choice.get("finish_reason"), count(usage.get("prompt_tokens")), count(usage.get("completion_tokens"))
 
 
 class Route:
@@ -412,18 +425,23 @@ class Route:
             at = self.at
             model = self.models[at]
             try:
-                message, tin, tout = await chat({**payload, "model": model})
+                message, finish, tin, tout = await chat({**payload, "model": model})
             except DelegateError as e:
                 if not e.retry or at + 1 >= len(self.models):
                     raise
                 self.at = max(self.at, at + 1)
                 continue
-            return message, tin, tout, model
+            return message, finish, tin, tout, model
 
 
-def text_of(message):
+def text_of(message, finish):
+    """The answer's text, with a last line that says so when the model was stopped before its end."""
     answer = message.get("content")
-    return answer.strip() if isinstance(answer, str) else ""  # null or a list of parts: treated as no text
+    answer = answer.strip() if isinstance(answer, str) else ""  # null or a list of parts: treated as no text
+    if finish not in ("length", "content_filter"):
+        return answer
+    why = "the output token limit was reached" if finish == "length" else "the provider's content filter stopped it"
+    return f"{answer}\n(answer cut off: {why})".strip()
 
 
 def cache_path(key):
@@ -472,7 +490,8 @@ async def complete(route, prompt, files, max_tokens):
     """One task and its files. Returns (answer, input tokens, output tokens, cached). The cache key holds the first
     model, the prompt and the file contents, so a changed file is asked again."""
     body = "\n\n".join(f"=== {p} ===\n{t}" for p, t in files)
-    key = hashlib.sha256(json.dumps([route.first, SYSTEM, prompt, files, max_tokens]).encode()).hexdigest()
+    # The 2 is the cache's version: answers kept before it may be cut off.
+    key = hashlib.sha256(json.dumps([2, route.first, SYSTEM, prompt, files, max_tokens]).encode()).hexdigest()
     hit = cache_get(key)
     if hit is not None:
         return hit["answer"], None, None, True
@@ -481,10 +500,11 @@ async def complete(route, prompt, files, max_tokens):
         {"role": "user", "content": f"{prompt}\n\n{body}" if body else prompt}]}
     if max_tokens:
         payload["max_tokens"] = max_tokens
-    message, tin, tout, model = await route.chat(payload)
-    answer = text_of(message)
-    if answer and model == route.first:
-        # A fallback's answer is not kept under the first model's key, so a hit never shows the wrong model.
+    message, finish, tin, tout, model = await route.chat(payload)
+    answer = text_of(message, finish)
+    if answer and finish == "stop" and model == route.first:
+        # Only a whole answer is kept, so a cut one is asked again. A fallback's answer is not kept under the first
+        # model's key, so a hit never shows the wrong model.
         cache_put(key, {"answer": answer})
     return answer, tin, tout, False
 
@@ -502,7 +522,9 @@ def skipped(notes):
     return "\nSkipped:\n" + "\n".join(f"- {n}" for n in notes) if notes else ""
 
 
-CITE = re.compile(r"(?<![\w/.@+-])((?:[\w@+.-]+/)*[\w@+-][\w@+.-]*\.\w+|(?:[\w@+.-]+/)+[\w@+.-]+):(\d+)(?:-(\d+))?")
+# A name may hold brackets, as in app/[id]/page.tsx, but only closed ones before a / or a dot: [a.py:3] is a.py.
+PART = r"(?:[\w@+.-]|\[{1,2}[\w.-]+\]{1,2}(?=[/.]))+"
+CITE = re.compile(rf"(?<![\w/.@+\]-])((?:{PART}/)*{PART}\.\w+|(?:{PART}/)+{PART}):(\d+)(?:-(\d+))?")
 
 
 def check_citations(answer):
@@ -732,13 +754,13 @@ class Workspace:
         if not any(inside(real, r) for r in self.rts):
             return None, self.refuse(given, "outside the allowed roots")
         for p in (given, real):
-            why = secret_reason(p) or (secret_reason(os.path.join(p, "_")) if os.path.isdir(real) else "")
+            why = secret_reason(p, self.rts) or (secret_reason(os.path.join(p, "_"), self.rts) if os.path.isdir(real) else "")
             if why:
                 return None, self.refuse(given, f"refused, {why}")
         return real, ""
 
     def hidden(self, path, is_dir):
-        return bool(secret_reason(path) or (is_dir and secret_reason(os.path.join(path, "_"))))
+        return bool(secret_reason(path, self.rts) or (is_dir and secret_reason(os.path.join(path, "_"), self.rts)))
 
     def list_dir(self, path=""):
         real, err = self.place(path)
@@ -771,7 +793,7 @@ class Workspace:
         if data is None:
             return None, why
         if b"\0" in data[:BINARY_PROBE]:
-            return None, "skipped, binary"
+            return None, BINARY
         return data.decode("utf-8", errors="replace"), ""
 
     def read_file(self, path, start=None, end=None):
@@ -798,35 +820,50 @@ class Workspace:
         base, err = self.place(path)
         if base is None:
             return err
+        limits, unread = [], []
+
+        def result(*end):
+            # What was not searched is said, to the model and to the caller: "no match" must mean there is none.
+            if unread:
+                limits.append(f"{len(unread)} files or directories were not searched, too large or unreadable")
+            for why in limits:
+                note = f"grep in {self.shown(base)}: {why}"
+                if note not in self.notes:
+                    self.notes.append(note)
+            return "\n".join((hits or ["no match"]) + [f"... {x}" for x in (*end, *limits)])
+
         if os.path.isfile(base):
             todo = [base]
         else:
             todo, seen = [], 0
-            for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+            for dirpath, dirnames, filenames in os.walk(base, onerror=unread.append, followlinks=False):
                 dirnames[:] = sorted(d for d in dirnames if not self.hidden(os.path.join(dirpath, d), True))
                 todo += [os.path.join(dirpath, f) for f in sorted(filenames)
-                         if not glob or fnmatch.fnmatchcase(f, glob)]
+                         if not glob or f == glob or fnmatch.fnmatchcase(f, glob)]
                 seen += len(filenames) + len(dirnames)
                 if seen > MAX_WALK:
+                    limits.append(f"only part of the tree was searched, it has over {MAX_WALK} entries; give a narrower path")
                     break
         hits, stop = [], time.monotonic() + GREP_SECONDS
         for cand in todo:
             real, _ = vet(cand, self.rts)
             if real is None:
                 continue  # secrets and links out are skipped quietly: a search names no file it may not read
-            text, _ = self.text(real)
+            text, why = self.text(real)
             if text is None:
+                if not why.startswith("refused") and why != BINARY:
+                    unread.append(cand)
                 continue
             for n, line in enumerate(text.splitlines(), 1):
                 try:
                     found = rx.search(line[:GREP_LINE], timeout=max(0.001, stop - time.monotonic()))
                 except TimeoutError:
-                    return "\n".join(hits + [f"... stopped after {GREP_SECONDS} s; use a simpler pattern"])
+                    return result(f"stopped after {GREP_SECONDS} s; use a simpler pattern")
                 if found:
                     hits.append(f"{self.shown(cand)}:{n}: {line[:300]}")
                     if len(hits) >= MAX_HITS:
-                        return "\n".join(hits) + f"\n... stopped at {MAX_HITS} matches; narrow the search"
-        return "\n".join(hits) or "no match"
+                        return result(f"stopped at {MAX_HITS} matches; narrow the search")
+        return result()
 
     def propose_edit(self, path, old, new):
         given = self.full(path)
@@ -867,7 +904,7 @@ class Workspace:
         full = self.full(token)
         real = os.path.realpath(full)
         outside = not any(inside(real, r) for r in self.rts)
-        return bool(secret_reason(token) or secret_reason(full) or secret_reason(real) or outside) or real == self.key_path
+        return outside or real == self.key_path or any(secret_reason(p, self.rts) for p in (token, full, real))
 
     def from_index(self, text):
         """Index results without anything from a refused file. A definition from one withholds the whole result,
@@ -938,24 +975,24 @@ async def run_agent(task, route, max_steps, edits):
     totals = {"in": 0, "out": 0, "turns": 0}
 
     async def turn(tool_choice):
-        message, a, b, _ = await route.chat({"messages": messages, "tools": tools, "tool_choice": tool_choice})
+        message, finish, a, b, _ = await route.chat({"messages": messages, "tools": tools, "tool_choice": tool_choice})
         totals["in"] = None if a is None or totals["in"] is None else totals["in"] + a
         totals["out"] = None if b is None or totals["out"] is None else totals["out"] + b
         totals["turns"] += 1
-        return message
+        return message, finish
 
     async def loop():
         while totals["turns"] < steps:
-            message = await turn("auto")
+            message, finish = await turn("auto")
             calls = message.get("tool_calls")
             if not isinstance(calls, list) or not calls:
-                return text_of(message)
+                return text_of(message, finish)
             messages.append({"role": "assistant", "content": message.get("content"), "tool_calls": calls})
             for call in calls:
                 call_id = call.get("id", "") if isinstance(call, dict) else ""
                 messages.append({"role": "tool", "tool_call_id": call_id, "content": await ws.run(call)})
         messages.append({"role": "user", "content": "The step limit is reached. Answer now with what you found."})
-        return text_of(await turn("none"))
+        return text_of(*await turn("none"))
 
     try:
         async with asyncio.timeout(deadline):

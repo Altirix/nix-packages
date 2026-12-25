@@ -57,7 +57,7 @@
       nixosModules.vgpu-host = import ./vgpu/module.nix false;
       nixosModules.vgpu-guest = import ./vgpu/module.nix true;
 
-      # Every package is a check, so CI builds each in its own job and caches it, with the lint check and Balance's
+      # Every package is a check, so CI builds each in its own job and caches it, with the lint check, delegate-mcp's tests, and Balance's
       # and Finance's own checks beside them.
       checks.${system} = self.packages.${system}
         // import ./balance/checks.nix { inherit self pkgs nixpkgs; }
@@ -65,6 +65,7 @@
         // import ./vgpu/checks.nix { inherit self pkgs nixpkgs; }
         // {
         lint = import ./checks/lint.nix { inherit self pkgs; };
+        delegate-mcp-tests = import ./checks/delegate-mcp.nix { inherit pkgs; };
       };
       checks.aarch64-linux = self.packages.aarch64-linux;
 
