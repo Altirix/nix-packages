@@ -19,6 +19,7 @@ balance/        balance-server, balance-web, the NixOS module services.balance, 
 finance/        finance-server, finance-web, the NixOS module services.finance, its check and VM test (README.md)
 switchboard/    switchboard and services.switchboard from upstream's repo, a flake input at a release tag (README.md)
 contexthole/    contexthole and services.contexthole from upstream's repo, a flake input at a release's commit (README.md)
+pixel-theme/    the look of the lab's web pages: random pixel backgrounds and crabs, drawn at build time (README.md)
 vgpu/           the NVIDIA vGPU driver's build as NixOS modules, no driver (README.md)
 checks/         the lint check: deadnix, statix, shellcheck, ruff, actionlint, doc links
 claude/         working notes for AI assistant sessions, not for humans
