@@ -193,7 +193,8 @@ moves it forward.
 
 Every Monday `upstream.yml` checks each package in `upstream.toml` against its upstream (npm, PyPI, GitHub releases,
 or the newest commit of a branch) and lists them all in the job summary. It takes the newest one that has been out for
-7 days, so a release that is pulled or found to be malicious in its first days is not packaged. For a fix that can't
+7 days, so a release that is pulled or found to be malicious in its first days is not packaged. Altirix's own projects
+(Balance, Finance, Switchboard, ContextHole) don't wait. For a fix that can't
 wait, bump the package by hand: the check never proposes an older version than the packaged one. Behind ones get:
 
 - a pull request on `upstream/<package>`, for those nix-update can bump (REA, KiCad MCP Pro, agentgateway, the npm

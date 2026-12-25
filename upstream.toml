@@ -1,5 +1,6 @@
 # Where each package's new releases come from, checked every Monday by .github/workflows/upstream.yml
-# (.github/scripts/upstream.py). Only what has been out for 7 days counts.
+# (.github/scripts/upstream.py). Only what has been out for 7 days counts,
+# except from Altirix's own repositories.
 #
 # Where to look, one of:
 #   npm = "<package>"             the registry's highest version, up to its `latest` tag

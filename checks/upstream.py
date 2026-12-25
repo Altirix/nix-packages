@@ -143,6 +143,14 @@ def test_newest_waits():
         upstream.newest([], CUTOFF)
 
 
+def test_own_projects_do_not_wait():
+    now = datetime(2026, 1, 17, tzinfo=UTC)
+    assert upstream.cutoff_for({"github-branch": "Altirix/balance"}, now) == now
+    assert upstream.cutoff_for({"github-release": "Altirix/switchboard"}, now) == now
+    for theirs in ({"github-release": "o/Altirix"}, {"npm": "pkg"}, {"gitlab-branch": "Altirix/x"}):
+        assert upstream.cutoff_for(theirs, now) == CUTOFF
+
+
 def test_npm(monkeypatch):
     package = {
         "dist-tags": {"latest": "1.3.0"},

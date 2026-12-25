@@ -1,7 +1,7 @@
 """Checks every package in upstream.toml against its upstream (.github/workflows/upstream.yml).
 
 A release counts once it has been out for WAIT_DAYS, so one that is pulled or found to be malicious soon after it came
-out is never packaged. Until then the newest older one counts, and a package that already has a newer one is left alone.
+out is never packaged. Until then the newest older one counts, and a package that already has a newer one is left alone. The repo owner's own projects (OWN) don't wait.
 
 A package with `bump = "nix-update"` that is behind gets a pull request on upstream/<package>, refreshed when upstream
 moves again, and CI is started on it. A branch that holds anything but this script's own commit is never pushed to: a
@@ -25,6 +25,8 @@ from datetime import UTC, datetime, timedelta
 SYSTEM = "x86_64-linux"
 LABEL = "upstream"
 WAIT_DAYS = 7
+# Whose GitHub repositories are taken without the wait: it guards against other people's bad releases.
+OWN = "Altirix"
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -115,6 +117,13 @@ def github_branch_commit(repo, branch, cutoff):
 def gitlab_api(path, rest):
     project = urllib.parse.quote(path, safe="")
     return fetch_json(f"https://gitlab.com/api/v4/projects/{project}/repository/{rest}")
+
+
+def cutoff_for(spec, now):
+    """The time a version of this package must have been out by."""
+    repo = spec.get("github-release") or spec.get("github-branch") or ""
+    own = repo.split("/")[0].lower() == OWN.lower()
+    return now if own else now - timedelta(days=WAIT_DAYS)
 
 
 def latest(spec, cutoff):
@@ -279,12 +288,12 @@ def main():
         run("gh", "label", "create", LABEL, "--force", "--color", "c5def5",
             "--description", "a newer upstream version", capture=False)
 
-    cutoff = datetime.now(UTC) - timedelta(days=WAIT_DAYS)
+    started = datetime.now(UTC)
     failed, lines = [], []
     for name, spec in packages.items():
         try:
             now = current(name, spec)
-            found = latest(spec, cutoff)
+            found = latest(spec, cutoff_for(spec, started))
             if found is None:
                 lines.append(f"| {name} | {short(spec, now)} | nothing older than {WAIT_DAYS} days |")
                 continue

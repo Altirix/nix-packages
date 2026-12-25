@@ -1,5 +1,5 @@
 # Every Monday, each package in upstream.toml against its upstream (.github/scripts/upstream.py): a pull request
-# bumping the ones nix-update can, an issue for the rest. A release counts once it is 7 days old, and a branch someone
+# bumping the ones nix-update can, an issue for the rest. A release counts once it is 7 days old (our own at once), and a branch someone
 # committed to is left alone. The job summary lists every package.
 # Needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
 name: upstream
