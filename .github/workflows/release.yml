@@ -1,6 +1,7 @@
-# Release CI: every check in the flake, each in its own job, on every push to main. The jobs push what built to the
-# lab's attic cache. Pushes to main are what nix-config's hosts pull: its flake.lock pins a commit of main. Start it by
-# hand on a branch to build everything before a merge; the upstream and flake.lock pull requests start it themselves.
+# Release CI: every check in the flake, each in its own job, on every push to main. On main the jobs push what built
+# to the lab's attic cache. That is what nix-config's hosts pull: its flake.lock pins a commit of main. Start it by
+# hand on a branch to build everything before a merge, which pushes nothing; the upstream and flake.lock pull requests
+# start it themselves.
 name: release
 
 on:
@@ -17,7 +18,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 # The lab's attic cache (nix-config's modules/services/cache). Builds pull from it once the ATTIC_PUBLIC_KEY variable
-# is set (`attic cache info lab:ci`), and push to it with the ATTIC_TOKEN secret.
+# is set (`attic cache info lab:ci`), and push to it with the ATTIC_TOKEN secret of the `cache`
+# environment.
 env:
   ATTIC_SERVER: https://cache.peacocks.me/
   ATTIC_CACHE: ci
@@ -57,6 +59,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     # KiCad from source is the long one, an hour or two on a hosted runner when the cache doesn't have it.
     timeout-minutes: 300
+    # Holds ATTIC_TOKEN and opens for main only, so a workflow changed on a branch can't read it.
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'cache' || '' }}
+      deployment: false
     strategy:
       fail-fast: false
       matrix:
@@ -80,15 +86,21 @@ jobs:
         env:
           CHECK: ${{ matrix.system }}.${{ matrix.check }}
         run: nix build -L --no-link ".#checks.$CHECK"
-      # Also after a failed build, what did build is kept.
+      # Also after a failed build, what did build is kept. The cache only saves time, so a failed push is a warning
+      # and the job keeps the build's result.
       - name: Push to the cache
-        if: ${{ !cancelled() }}
+        id: push
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
         # An upload that stalls must not hold the job until its own limit.
         timeout-minutes: 20
         env:
           CHECK: ${{ matrix.system }}.${{ matrix.check }}
           ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
         run: .github/scripts/cache-push.sh
+      - name: Warn about a failed push
+        if: ${{ !cancelled() && steps.push.outcome == 'failure' }}
+        run: echo "::warning title=Cache::What this job built did not all reach the cache, deploys may build it again."
 
   # Fails when any job above failed or was cancelled. checks.yml has a job of the same name, so a pull request a
   # workflow opened (which starts this by hand) shows it too.
