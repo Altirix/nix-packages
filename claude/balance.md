@@ -2,7 +2,7 @@
 
 Read `balance/README.md` first. This file has what a new session needs and a human does not.
 
-Last update: 2026-12-25.
+Last update: 2026-12-26.
 
 ## Rules from the owner
 
@@ -40,7 +40,10 @@ All runs were in a cloud container without KVM, on the pinned commit.
 | agenix files, an external Postgres, an S3 store | Not proven. Only evaluated. |
 | The Ollama scan on a GPU, the hosted scan | Not proven |
 | An update from 0.7.2 to 0.8.0 dumps the database first, and the dump restores | Proven (`balance-vm-test`, 2026-12-25, emulation) |
-| Rollbacks, backups of the attachment files | Not proven |
+| The database moves from the role `balance` to `balance-migrate` on update. The API, the worker, a restore, and the limited rights work after it. | Proven (`balance-vm-test`, 2026-12-26, emulation) |
+| Only Caddy, `root`, and the app reach the API port, with the iptables firewall (`loopback-guard.nix`) | Proven (`balance-vm-test`) |
+| The same rule with `networking.nftables.enable`, which the lab's VM uses | Proven (`finance-vm-test`, 2026-12-26, emulation) |
+| Rollbacks to a module from before 2026-12-26, backups of the attachment files | Not proven |
 | A build on a system that is not `x86_64-linux` | Not tried. The pnpm store hash can differ. |
 
 ## How to run the checks in a cloud session

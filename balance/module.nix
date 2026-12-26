@@ -43,7 +43,17 @@ let
   stateDir = "/var/lib/balance";
   filesDir = "${stateDir}/files";
 
-  databaseUrl = "postgresql://${cfg.user}@localhost/${cfg.database.name}?host=/run/postgresql";
+  databaseUrlOf = user: "postgresql://${user}@localhost/${cfg.database.name}?host=/run/postgresql";
+  databaseUrl = databaseUrlOf cfg.user;
+
+  # Who owns a local database, its tables and the dumps: a system user and Postgres role of its own, which only the
+  # migration job and the dump before it run as. The API, the worker and balance-admin run as `user`, whose role reads
+  # and writes rows and cannot change a table (upstream's deploy/postgres/app-role.sql).
+  dbOwner = "${cfg.user}-migrate";
+  asDbOwner = optionalAttrs cfg.database.createLocally {
+    User = dbOwner;
+    Group = dbOwner;
+  };
 
   # Secrets are files. systemd hands each to the unit as a credential (LoadCredential, readable only by the unit), and
   # envExec exports it under the name the app reads. Nothing secret is in the Nix store or in the unit's environment
@@ -147,6 +157,8 @@ let
     commonEnv
     // {
       API_ENV = "production";
+      # What GET /v1/healthz answers.
+      APP_VERSION = cfg.package.version or "0.0.0";
       API_HOST = cfg.listen.host;
       API_PORT = toString cfg.listen.port;
       TRUSTED_PROXY_HOPS = toString cfg.trustedProxyHops;
@@ -224,7 +236,38 @@ let
     in
     "${if lib.hasInfix ":" h then "[${h}]" else h}:${toString cfg.listen.port}";
 
-  dbUnits = optional cfg.database.createLocally "postgresql.service";
+  # The target, not the service: the roles and the database exist only then.
+  dbUnits = optional cfg.database.createLocally "postgresql.target";
+  # After the migrations, the role of the API and the worker gets its rights.
+  readyUnits = [ "balance-migrate.service" ] ++ optional cfg.database.createLocally "balance-db-role.service";
+
+  # A run of SQL as the Postgres superuser, on the variables that app-role.sql reads too. Peer login: no password.
+  dbUnit = sql: {
+    environment = {
+      POSTGRES_DB = cfg.database.name;
+      POSTGRES_USER = dbOwner;
+      APP_DB_USER = cfg.user;
+      APP_DB_PASSWORD = "";
+    };
+    serviceConfig = removeAttrs hardening [ "LoadCredential" "EnvironmentFile" ] // {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      User = "postgres";
+      Group = "postgres";
+      RestrictAddressFamilies = [ "AF_UNIX" ];
+      ExecStart = "${lib.getExe' config.services.postgresql.package "psql"} -X -q -v ON_ERROR_STOP=1 --single-transaction -d ${cfg.database.name} -f ${pkgs.writeText "balance-db.sql" ''
+        ${lib.concatMapStringsSep "\n" (v: "\\getenv ${v} ${v}") [ "POSTGRES_DB" "POSTGRES_USER" "APP_DB_USER" ]}
+        ${sql}
+      ''}";
+    };
+  };
+
+  # Only Caddy may open connections to the API. The unit itself asks its health route at the start.
+  guard = import ../loopback-guard.nix { inherit config lib; } {
+    name = "balance-api";
+    inherit (cfg.listen) port;
+    users = [ "root" config.services.caddy.user cfg.user ];
+  };
 
   backup = pkgs.writeShellApplication {
     name = "balance-backup";
@@ -266,7 +309,7 @@ let
           ]
           ++ map (c: "LoadCredential=${c}") loadCredential
           ++ optional (cfg.environmentFile != null) "EnvironmentFile=${cfg.environmentFile}"
-          ++ optional cfg.database.createLocally "After=postgresql.service"
+          ++ optional cfg.database.createLocally "After=postgresql.target"
         )
       } \
       ${lib.concatStringsSep " " (lib.mapAttrsToList (k: v: lib.escapeShellArg "--setenv=${k}=${v}") adminEnv)} \
@@ -327,8 +370,9 @@ in
       type = types.str;
       default = "balance";
       description = ''
-        The system user of the API, the worker and the migration job. With a local database it is also the
-        Postgres role (peer authentication over the unix socket), so the name of the role and of the user match.
+        The system user of the API and the worker, and of the migration job with an external database. With a local
+        database it is also their Postgres role (peer authentication over the unix socket). The local database belongs
+        to a second user and role, `<user>-migrate`, which runs the migrations.
       '';
     };
 
@@ -851,8 +895,8 @@ in
         environment = {
           NODE_ENV = "production";
         }
-        // optionalAttrs cfg.database.createLocally { DATABASE_URL = databaseUrl; };
-        serviceConfig = hardening // {
+        // optionalAttrs cfg.database.createLocally { DATABASE_URL = databaseUrlOf dbOwner; };
+        serviceConfig = hardening // asDbOwner // {
           Type = "oneshot";
           RemainAfterExit = true;
           ExecStart = "${envExec} ${lib.getExe' cfg.package "balance-migrate"}";
@@ -865,13 +909,9 @@ in
       systemd.services.balance-api = {
         description = "Balance API";
         wantedBy = [ "multi-user.target" ];
-        after = [
-          "network-online.target"
-          "balance-migrate.service"
-        ]
-        ++ dbUnits;
+        after = [ "network-online.target" ] ++ readyUnits ++ dbUnits;
         wants = [ "network-online.target" ];
-        requires = [ "balance-migrate.service" ] ++ dbUnits;
+        requires = readyUnits ++ dbUnits;
         environment = apiEnv;
         path = [ pkgs.curl ];
         serviceConfig = hardening // {
@@ -901,13 +941,9 @@ in
       systemd.services.balance-worker = {
         description = "Balance worker: recurring bills, exchange rates, retention, attachment clean up";
         wantedBy = [ "multi-user.target" ];
-        after = [
-          "network-online.target"
-          "balance-migrate.service"
-        ]
-        ++ dbUnits;
+        after = [ "network-online.target" ] ++ readyUnits ++ dbUnits;
         wants = [ "network-online.target" ];
-        requires = [ "balance-migrate.service" ] ++ dbUnits;
+        requires = readyUnits ++ dbUnits;
         environment = workerEnv;
         serviceConfig = hardening // {
           Type = "simple";
@@ -934,39 +970,58 @@ in
       services.postgresql = {
         enable = true;
         ensureDatabases = [ cfg.database.name ];
-        ensureUsers = [
-          {
-            name = cfg.user;
-            ensureDBOwnership = cfg.database.name == cfg.user;
-          }
-        ];
+        ensureUsers = [ { name = dbOwner; } { name = cfg.user; } ];
       };
-      assertions = [
-        {
-          assertion = cfg.database.name == cfg.user;
-          message = "services.balance: with a local database, database.name must equal user (ensureDBOwnership gives a role the database of its own name).";
-        }
-      ];
+
+      users.users.${dbOwner} = {
+        isSystemUser = true;
+        group = dbOwner;
+      };
+      users.groups.${dbOwner} = { };
+
+      # Before the migrations. A host that ran an older module has the database and its tables under `user`: they move.
+      # Postgres lets every role connect to every database, so the other apps of the host lose that here.
+      systemd.services.balance-db-owner = dbUnit ''
+        ALTER DATABASE :"POSTGRES_DB" OWNER TO :"POSTGRES_USER";
+        REASSIGN OWNED BY :"APP_DB_USER" TO :"POSTGRES_USER";
+        REVOKE CONNECT, TEMPORARY ON DATABASE :"POSTGRES_DB" FROM PUBLIC;
+      '' // {
+        description = "Owner of the Balance database";
+        after = dbUnits;
+        requires = dbUnits;
+        # Again on each start of the migrations: a restored database can have the owner and the rights of an old dump.
+        partOf = [ "balance-migrate.service" ];
+      };
+      systemd.services.balance-migrate = {
+        after = [ "balance-db-owner.service" ];
+        requires = [ "balance-db-owner.service" ];
+      };
+      systemd.services.balance-db-role = dbUnit "\\i ${cfg.package}/share/balance/app-role.sql" // {
+        description = "Rights of the API and the worker in the Balance database";
+        after = [ "balance-migrate.service" ] ++ dbUnits;
+        requires = [ "balance-migrate.service" ] ++ dbUnits;
+      };
     })
 
     (mkIf cfg.backup.enable {
       systemd.tmpfiles.settings.balance.${cfg.backup.directory}.d = {
-        inherit (cfg) user group;
+        user = dbOwner;
+        group = dbOwner;
         mode = "0700";
       };
 
       systemd.services.balance-backup-migrate = {
         description = "Dump of the Balance database before its migrations";
-        after = dbUnits;
-        requires = dbUnits;
+        after = [ "balance-db-owner.service" ] ++ dbUnits;
+        requires = [ "balance-db-owner.service" ] ++ dbUnits;
         environment = {
           NODE_ENV = "production";
-          DATABASE_URL = databaseUrl;
+          DATABASE_URL = databaseUrlOf dbOwner;
           DATABASE = cfg.database.name;
           BACKUP_DIR = cfg.backup.directory;
           KEEP_DAYS = toString cfg.backup.keepDays;
         };
-        serviceConfig = removeAttrs hardening [ "LoadCredential" "EnvironmentFile" ] // {
+        serviceConfig = removeAttrs hardening [ "LoadCredential" "EnvironmentFile" ] // asDbOwner // {
           Type = "oneshot";
           ExecStart = lib.getExe backup;
           RestrictAddressFamilies = [ "AF_UNIX" ];
@@ -998,10 +1053,15 @@ in
         after = [ "balance-api.service" ];
         wants = [ "balance-api.service" ];
       };
-      networking.firewall = mkIf cfg.openFirewall {
-        allowedTCPPorts = [ 80 ] ++ optional cfg.https 443;
-        allowedUDPPorts = optional cfg.https 443;
-      };
+      networking = mkMerge [
+        guard
+        {
+          firewall = mkIf cfg.openFirewall {
+            allowedTCPPorts = [ 80 ] ++ optional cfg.https 443;
+            allowedUDPPorts = optional cfg.https 443;
+          };
+        }
+      ];
     })
   ]);
 }
