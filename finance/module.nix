@@ -264,6 +264,9 @@ in
         };
         path = [ pkgs.curl ];
         serviceConfig = hardening // {
+          # Postgres lets every role connect to every database: the other apps of the host lose that here. Also after
+          # finance-restore, which makes a new database.
+          ExecStartPre = "${lib.getExe' postgresql "psql"} -X -q -h /run/postgresql -d ${name} -c 'REVOKE CONNECT, TEMPORARY ON DATABASE ${name} FROM PUBLIC'";
           ExecStart = startApi;
           # It migrates the database first, so it counts as started once it answers.
           ExecStartPost = pkgs.writeShellScript "finance-api-ready" ''
@@ -280,6 +283,13 @@ in
           Restart = "on-failure";
           RestartSec = 5;
         };
+      };
+
+      # Only Caddy may open connections to the API. The unit itself asks its health route at the start.
+      networking = import ../loopback-guard.nix { inherit config lib; } {
+        name = "finance-api";
+        inherit (cfg) port;
+        users = [ "root" config.services.caddy.user name ];
       };
 
       services.caddy = {

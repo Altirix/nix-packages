@@ -28,6 +28,16 @@ def add_account(name):
     machine.succeed(request("POST", "/accounts", account))
 
 
+def check_apart():
+    for user, own, other in [("balance", 8787, 8788), ("finance", 8788, 8787)]:
+        machine.succeed(f"sudo -u {user} curl -fsS -o /dev/null http://127.0.0.1:{own}/v1/healthz")
+        machine.fail(f"sudo -u {user} curl -fsS -o /dev/null http://127.0.0.1:{other}/v1/healthz")
+    machine.succeed("sudo -u balance psql -d balance -c 'select 1'", "sudo -u finance psql -d finance -c 'select 1'")
+    for user, other in [("balance", "finance"), ("finance", "balance")]:
+        refused = machine.fail(f"sudo -u {user} psql -d {other} -c 'select 1' 2>&1")
+        assert "permission denied for database" in refused, refused
+
+
 def dumps():
     return machine.succeed("find /var/backup/finance -name 'finance-*.dump' | sort").split()
 
@@ -46,6 +56,25 @@ with subtest("each name reaches its own app"):
     machine.succeed("curl -fsS http://balance.test/v1/healthz | jq -e '.status == \"ok\"'")
     assert "<title>Finance</title>" not in machine.succeed("curl -fsS http://balance.test/")
     machine.fail(f"curl -fsS {url}/assets/none.js")
+
+with subtest("neither app reaches the other past Caddy, or its database"):
+    check_apart()
+
+with subtest("they stay apart after a rebuild that restarts all of it"):
+    machine.succeed("/run/current-system/specialisation/rebuilt/bin/switch-to-configuration test", timeout=1800)
+    machine.succeed("systemctl show postgresql --property=Environment | grep -q REBUILT=1")
+    machine.succeed("nft list ruleset | grep -q 8081")
+    check_apart()
+
+with subtest("they stay apart after Balance's database is made again"):
+    machine.succeed(
+        "systemctl stop balance-api balance-worker balance-migrate",
+        "sudo -u postgres dropdb balance",
+        "sudo -u postgres createdb --owner=balance-migrate balance",
+        "systemctl start balance-api balance-worker",
+        timeout=1800,
+    )
+    check_apart()
 
 with subtest("signing in with Kanidm, for the app's group only"):
     machine.succeed(f"curl -fsS {url}/v1/session | jq -e '.signedIn == false and .provider == \"Kanidm\"'")
@@ -86,6 +115,7 @@ with subtest("a restore brings the dump back and keeps what it replaced"):
     machine.fail("finance-restore /etc/hostname")
     assert account_names() == ["First ISA", "Second ISA"]
     machine.succeed(f"finance-restore {newest}")
+    check_apart()
     assert account_names() == ["First ISA"]
     kept = machine.succeed("sudo -u postgres psql -Atd finance_replaced -c 'select count(*) from accounts'")
     assert kept.strip() == "2", kept

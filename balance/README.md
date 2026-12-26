@@ -28,16 +28,26 @@ No production host runs this module yet.
 
 | Piece                     | What it is                                                                                                |
 | ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `balance-db-owner.service` | One-shot job. Gives the local database to the role `balance-migrate`, and closes it to all other roles.   |
 | `balance-migrate.service` | One-shot job. Applies the database migrations. The API and the worker start after it.                     |
+| `balance-db-role.service` | One-shot job. Gives the role `balance` its rights: it reads and writes rows, and cannot change a table.    |
 | `balance-backup-migrate.service` | Dumps the local database to `/var/backup/balance` when a migration is pending. Runs before `balance-migrate`. |
 | `balance-api.service`     | The HTTP API on `127.0.0.1:8787`. It counts as started once `/v1/healthz` answers.                        |
 | `balance-worker.service`  | Recurring bills, exchange rates, retention, attachment clean up, demo group resets.                       |
-| `services.postgresql`     | A local database `balance` with a role `balance`. Peer login over the unix socket, so no password exists. |
+| `services.postgresql`     | A local database `balance`. Peer login over the unix socket, so no password exists.                       |
 | `/var/lib/balance/files`  | Attachment files, with the API's `filesystem` driver. The API and the worker share it.                    |
 | `services.caddy`          | A virtual host for your domain. It serves the web app and sends `/v1` to the API.                         |
 | `balance-admin`           | The operator tool on the system path. It runs as the service user with the service settings.              |
 
-The units run as the system user `balance`. They have a strict sandbox: a read-only system, no capabilities, private
+The API, the worker, and `balance-admin` run as the system user `balance`. The migrations and the dump before them run
+as `balance-migrate`, which owns the local database and the dumps. So a fault in the API cannot change a table, change
+an old event, or read or delete a dump.
+
+With `reverseProxy = "caddy"`, only Caddy, `root`, and `balance` can connect to the API port on the host. Other apps on
+the host get a refusal. This needs `networking.firewall.enable`, which is on by default. A monitor on the same host
+must use the public address.
+
+The units have a strict sandbox: a read-only system, no capabilities, private
 `/tmp`, a system call filter, and no access to home folders. `MemoryDenyWriteExecute` is off on purpose. Node compiles
 JavaScript at run time. With that setting on, Node stops at start.
 
@@ -435,8 +445,7 @@ app.
 With an S3 store, back up the bucket instead of the folder, for example with `rclone sync`. Caddy keeps its
 certificates in `/var/lib/caddy`. Caddy gets new ones on its own, so a backup of that folder is optional.
 
-To restore, stop `balance-api` and `balance-worker`. Restore the dump with `pg_restore` and the folder with its owner
-`balance`. Then start the units again.
+To restore, put the dump back with the commands in "Upgrades and rollbacks", and the folder with its owner `balance`.
 
 ## Upgrades and rollbacks
 
@@ -465,12 +474,14 @@ To go back to an older release, deploy that release. Then put the dump from befo
 the dump are lost:
 
 ```sh
-sudo systemctl stop balance-api balance-worker
+sudo systemctl stop balance-api balance-worker balance-migrate
 sudo -u postgres dropdb balance
-sudo -u postgres createdb --owner=balance balance
-sudo -u balance pg_restore --no-owner --exit-on-error --dbname=balance /var/backup/balance/<file>
+sudo -u postgres createdb --owner=balance-migrate balance
+sudo cat /var/backup/balance/<file> | sudo -u balance-migrate pg_restore --no-owner --exit-on-error --dbname=balance
 sudo systemctl start balance-api balance-worker
 ```
+
+The start also runs the migrations and gives the new database its owner and rights.
 
 ## Checks
 
@@ -489,7 +500,7 @@ nix build -L .#checks.x86_64-linux.balance-smoke-open
 | `balance-forwarded-for`                                                     | Reads the `X-Forwarded-For` header that Caddy gives the API, alone and behind a proxy.                                                                                               |
 | `balance-module-local`, `balance-module-external`, `balance-module-proxied` | Evaluates three host configurations. Looks for secrets in the unit files. Checks the Caddy config with `caddy adapt`, and `DEMO_GROUP` for the API, the worker, and `balance-admin`. |
 | `balance-assertions`                                                        | A wrong combination stops with the message of the module.                                                                                                                            |
-| `balance-vm-test` (not a check)                                             | Boots a NixOS VM with the release before this one, updates it, finds the dump, and checks the new release: migrations, the API through Caddy, `balance-admin`, a join, the demo group, the worker.                                                            |
+| `balance-vm-test` (not a check)                                             | Boots a NixOS VM with the release before this one, updates it, finds the dump, and checks the new release: migrations, the API through Caddy, `balance-admin`, a join, the demo group, the worker, the rights of the database roles, who can reach the API port, a restore.                                                            |
 
 Each check is a CI job. The VM test is not a CI job, because it needs KVM:
 

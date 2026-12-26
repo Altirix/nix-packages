@@ -27,7 +27,10 @@ and its web app from a pinned commit. It also has a NixOS module, `services.fina
 | `services.caddy`                 | A virtual host for your domain. It serves the web app and sends `/v1` to the API.             |
 | `finance-restore`                | Puts a dump back. Run it as root.                                                             |
 
-The module can share a host with `services.balance`. Both use the same PostgreSQL and the same Caddy.
+The module can share a host with `services.balance`. Both use the same PostgreSQL and the same Caddy. Each app is closed to
+the other: no other role can connect to the database `finance`, and only Caddy, `root`, and `finance` can connect to the
+API port. The rule for the port needs `networking.firewall.enable`, which is on by default. A monitor on the same host
+must use the public address.
 
 Secrets are files. systemd hands each file to the unit as a credential. No secret goes into the Nix store or into a
 unit file. The firewall stays closed: open the ports of Caddy yourself.

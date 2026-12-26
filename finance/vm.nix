@@ -53,6 +53,13 @@ pkgs.testers.runNixOSTest {
         credentialsKeyFile = pkgs.writeText "key" "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
       };
       networking.hosts."127.0.0.1" = [ "balance.test" "finance.test" "idm.test" ];
+      # The other firewall of NixOS. balance/vm.nix has the default one.
+      networking.nftables.enable = true;
+      # A rebuild that restarts PostgreSQL and both APIs, and loads the firewall again.
+      specialisation.rebuilt.configuration = {
+        networking.firewall.allowedTCPPorts = [ 8081 ];
+        systemd.services = lib.genAttrs [ "postgresql" "balance-api" "finance-api" ] (_: { environment.REBUILT = "1"; });
+      };
       systemd.services.finance-api.environment.NODE_EXTRA_CA_CERTS = "${certificate}/cert.pem";
 
       # The client as nix-config's homelab.sso.server makes it. Ana is in the app's group. Ben only has the client's
