@@ -4,11 +4,12 @@
 # files (finance-web), both from one commit and one pnpm store. The NixOS module that runs them is module.nix (the
 # flake's nixosModules.finance), see README.md.
 #
-# To bump: set rev and the commit's date in version, set the source hash to "" and build (nix build .#finance-server),
-# then copy the hash from the mismatch error. The pnpm deps hash moves only when pnpm-lock.yaml does: then set it to ""
-# too and build again. `localSrc` builds a local checkout or `git archive` export instead of the fetch.
+# To bump: set version to the release and rev to its tag's commit, set the source hash to "" and build
+# (nix build .#finance-server), then copy the hash from the mismatch error. The pnpm deps hash moves only when
+# pnpm-lock.yaml does: then set it to "" too and build again. `localSrc` builds a local checkout or `git archive` export
+# instead of the fetch.
 let
-  version = "0-unstable-2026-12-25";
+  version = "0.1.0";
   src =
     if localSrc != null then
       localSrc
@@ -16,8 +17,8 @@ let
       fetchFromGitHub {
         owner = "Altirix";
         repo = "Finance";
-        rev = "803b2327cfebd6bd0f4c5c8dbbde875ad0ddf9a1";
-        hash = "sha256-5eBJcxj0YvN3w3HInIKfTOitOxtkGgZPpgeDfu4f/fQ=";
+        rev = "aecf3d2dbda14a6b9eff2d64820c473d65778073"; # v0.1.0
+        hash = "sha256-1CpK1YCYewUP2fiuIE/HZfAmbPi5GZUocB6lXu25FUs=";
       };
   pnpmDeps = callPackage ./pnpm-deps.nix {
     inherit src version;
