@@ -39,7 +39,7 @@ All runs were in a cloud container without KVM, on the pinned commit.
 | A real certificate for Caddy, HTTP/3 | Not proven. The lab's VM serves plain HTTP behind its edge. |
 | agenix files, an external Postgres, an S3 store | Not proven. Only evaluated. |
 | The Ollama scan on a GPU, the hosted scan | Not proven |
-| An update from 0.7.2 to 0.8.0 dumps the database first, and the dump restores | Proven (`balance-vm-test`, 2026-12-25, emulation) |
+| An update from 0.8.0 to 0.9.0 dumps the database first, and the dump restores | Proven (`balance-vm-test`, 2026-12-26, emulation) |
 | The database moves from the role `balance` to `balance-migrate` on update. The API, the worker, a restore, and the limited rights work after it. | Proven (`balance-vm-test`, 2026-12-26, emulation) |
 | Only Caddy, `root`, and the app reach the API port, with the iptables firewall (`loopback-guard.nix`) | Proven (`balance-vm-test`) |
 | The same rule with `networking.nftables.enable`, which the lab's VM uses | Proven (`finance-vm-test`, 2026-12-26, emulation) |
@@ -65,4 +65,5 @@ Without KVM, the start of the API can take more than one minute. A slow host can
 
 | Item | Detail |
 | --- | --- |
+| The tag v0.9.0 | The pinned commit is upstream's `main` with the 0.9.0 notes, from before the tag. When the tag is there, compare its commit with `default.nix`. |
 | `config/Caddyfile` changes upstream | `balance/caddy.nix` stops the build when a line that it replaces is gone. Then update `caddy.nix`. |
