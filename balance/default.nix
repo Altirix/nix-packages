@@ -4,10 +4,10 @@
   localSrc ? null,
   # The VM test builds the release before this one too (vm.nix).
   release ? {
-    version = "0.8.0";
-    rev = "4868bce74f20576da42fc3c284b85aeff99cd46f"; # v0.8.0
-    hash = "sha256-ApBRYqvYDgpc7wj9gSkIqREO+qbMVXwU8eIcQP4kiCU=";
-    pnpmDepsHash = "sha256-z+up2M9nPfeLJVnj95sq544kmjaCL0+6Ida3dIlAack=";
+    version = "0.9.0";
+    rev = "deeea96e68b6fb0aeb2dd62dc2f8bda32512cd50"; # main with the 0.9.0 notes, before the v0.9.0 tag
+    hash = "sha256-OKYFJLENRohylGD0NrRMqN+dXdn10rsiIX1foZoQTpM=";
+    pnpmDepsHash = "sha256-MVIOWrLyOoapjsJnmenIqW9HIOxX3+upZDddg4c1PBQ=";
   },
 }:
 

@@ -6,10 +6,10 @@
 let
   previous = pkgs.callPackage ./. {
     release = {
-      version = "0.7.2";
-      rev = "eac3f5b31f7d59a7c444500fa09a925b2b9b603b"; # v0.7.2
-      hash = "sha256-15t4pF2Nmc4njJJ4c4gLpFMxzQ2eULtpPby4oi2dF9c=";
-      pnpmDepsHash = "sha256-uwU1BUwkG34Wat7ylncAGNF9qckNew5PAuJQWuwH59U=";
+      version = "0.8.0";
+      rev = "4868bce74f20576da42fc3c284b85aeff99cd46f"; # v0.8.0
+      hash = "sha256-ApBRYqvYDgpc7wj9gSkIqREO+qbMVXwU8eIcQP4kiCU=";
+      pnpmDepsHash = "sha256-z+up2M9nPfeLJVnj95sq544kmjaCL0+6Ida3dIlAack=";
     };
   };
 in
@@ -92,7 +92,7 @@ pkgs.testers.runNixOSTest {
         before = dumps()
         machine.succeed("systemctl restart balance-migrate.service")
         assert dumps() == before, "a start without a pending migration made a dump"
-        assert sql("select to_regclass('push_keys') is null") == "t"
+        assert sql("select count(*) from information_schema.columns where column_name = 'existing_only'") == "0"
         # As an older module left it: the service user owns the database, its tables and the dumps.
         machine.succeed("systemctl stop balance-db-owner.service")
         sql("reassign owned by \\\"balance-migrate\\\" to balance", user="postgres")
@@ -105,7 +105,7 @@ pkgs.testers.runNixOSTest {
         machine.succeed("/run/current-system/specialisation/update/bin/switch-to-configuration test >&2", timeout=1800)
         wait_for_balance()
         machine.succeed("systemctl show -p ExecStart balance-api.service | grep balance-server-${self.packages.${pkgs.stdenv.hostPlatform.system}.balance-server.version}")
-        assert sql("select to_regclass('push_keys') is null") == "f"
+        assert sql("select count(*) from information_schema.columns where column_name = 'existing_only'") == "1"
         made = dumps()
         assert len(made) == 1 and made[0] not in before, f"before: {before}, after: {made}"
         assert machine.succeed(f"stat -c '%a %U' {dumps_dir}").strip() == "700 balance-migrate"
@@ -135,7 +135,7 @@ pkgs.testers.runNixOSTest {
     with subtest("the dump holds the group and the schema from before the update"):
         machine.succeed("sudo -u postgres createdb -O balance-migrate dumped")
         machine.succeed(f"sudo -u balance-migrate pg_restore --no-owner --exit-on-error -d dumped {made[0]}")
-        assert sql("select to_regclass('push_keys') is null", database="dumped", user="balance-migrate") == "t"
+        assert sql("select count(*) from information_schema.columns where column_name = 'existing_only'", database="dumped", user="balance-migrate") == "0"
         assert sql(f"select count(*) from groups where id = '{old_group}'", database="dumped", user="balance-migrate") == "1"
 
     with subtest("migrations ran"):
