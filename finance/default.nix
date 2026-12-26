@@ -17,8 +17,8 @@ let
       fetchFromGitHub {
         owner = "Altirix";
         repo = "Finance";
-        rev = "66ad0dee8f83eea0f19243cc12d28bd52e27cb45"; # v0.1.0
-        hash = "sha256-g+jbW15uMmnL0E9XPX3vT8ktBAIB/8PB1k4fHcHhYOs=";
+        rev = "aecf3d2dbda14a6b9eff2d64820c473d65778073"; # v0.1.0
+        hash = "sha256-1CpK1YCYewUP2fiuIE/HZfAmbPi5GZUocB6lXu25FUs=";
       };
   pnpmDeps = callPackage ./pnpm-deps.nix {
     inherit src version;
