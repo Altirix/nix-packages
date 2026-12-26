@@ -44,52 +44,23 @@
              return f"Failed to delete items: {exc}"
 --- a/src/kicad_mcp/tools/validation.py
 +++ b/src/kicad_mcp/tools/validation.py
-@@ -542,6 +542,7 @@ def _drc_report_payload(
-     error: str | None,
-     *,
-     save_report: bool,
-+    detail: bool = True,
- ) -> VerdictReport:
-     report_status, classification_error = drc_runner.classify_legacy_drc_result(report, error)
-     if report_status == "malformed":
-@@ -662,9 +663,16 @@ def _drc_report_payload(
-     lines.extend(f"- Incomplete evidence: {problem}" for problem in completeness_problems)
-     findings.extend(_drc_completeness_findings(path, completeness_problems))
-     verdict = VerdictReport.verdict_for([finding.severity for finding in findings])
-+    total_findings = len(findings)
-+    if not detail:
-+        # A summary: KiCad's own report and the findings, each with its evidence, run to hundreds of kB on a real
-+        # board. The text above has the counts and the first violations.
-+        if findings:
-+            lines.append(f"{total_findings} finding(s) with their locations and evidence: run_drc(detail=true).")
-+        findings = []
-     summary = _drc_summary_text(
-         verdict=verdict,
--        finding_count=len(findings),
-+        finding_count=total_findings,
-         excluded_count=len(excluded),
-     )
-     failure_mode: Literal["none", "design", "configuration"] = (
-@@ -679,7 +687,7 @@ def _drc_report_payload(
-         verdict=verdict,
-         failure_mode=failure_mode,
-         retryable=False,
--        evidence=[{"report_path": str(path), "violations": validated_report}],
-+        evidence=[{"report_path": str(path), "violations": validated_report} if detail else {"report_path": str(path)}],
-         remediation=(
-             "" if verdict == "PASS" else "Fix DRC findings and rerun run_drc(save_report=True)."
-         ),
-@@ -5040,10 +5048,10 @@ def _register_schematic_gate_tools(mcp: FastMCP) -> None:
- def _register_pcb_gate_tools(mcp: FastMCP) -> None:
-     @mcp.tool()
+@@ -5180,14 +5180,15 @@ def _register_pcb_gate_tools(mcp: FastMCP) -> None:
      @headless_compatible
--    def run_drc(save_report: bool = False) -> VerdictReport:
--        """Return full DRC report with PCB violations, unconnected items, and courtyard issues."""
-+    def run_drc(save_report: bool = False, detail: bool = False) -> VerdictReport:
-+        """Run DRC: the counts and the first findings, or with detail=true every finding and KiCad's whole report."""
-         path, report, error = _run_drc_report("drc_report.json")
--        return _drc_report_payload(path, report, error, save_report=save_report)
-+        return _drc_report_payload(path, report, error, save_report=save_report, detail=detail)
+     def run_drc(
+         save_report: bool = False,
+-        detail_limit: Annotated[int | None, Field(ge=0, le=MAX_DETAIL_FINDINGS)] = None,
++        detail_limit: Annotated[int | None, Field(ge=0, le=MAX_DETAIL_FINDINGS)] = 10,
+         detail_offset: Annotated[int, Field(ge=0)] = 0,
+         report_token: Annotated[str | None, Field(pattern=r"^[0-9a-f]{32}$")] = None,
+     ) -> VerdictReport:
+-        """Return full DRC report with PCB violations, unconnected items, and courtyard issues.
++        """Run DRC: PCB violations, unconnected items, and courtyard issues.
  
-     @mcp.tool()
-     @headless_compatible
+-        Set detail_limit (0-20) for a compact view of the complete verdict;
+-        omit it for the full report. Zero returns counts without finding details.
++        Returns a compact view of the complete verdict with the first detail_limit
++        (0-20) findings; null returns the full report, hundreds of kB on a real board.
++        Zero returns counts without finding details.
+         Use the returned report_token and next_offset with a positive detail_limit
+         to read the same saved report without rerunning KiCad. Continuations
+         expire on another run or changed saved report/local project inputs.
