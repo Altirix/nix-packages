@@ -9,7 +9,7 @@
 # pnpm-lock.yaml does: then set it to "" too and build again. `localSrc` builds a local checkout or `git archive` export
 # instead of the fetch.
 let
-  version = "0.2.0";
+  version = "0.3.0";
   src =
     if localSrc != null then
       localSrc
@@ -17,8 +17,8 @@ let
       fetchFromGitHub {
         owner = "Altirix";
         repo = "Finance";
-        rev = "6144edecd9317440051b9659d759578810dabeaa"; # v0.2.0
-        hash = "sha256-+5X35tbe+eYvUhjxxsgcwWC59sstG12jR3OekEximcw=";
+        rev = "8207c629c991f39b30380e68d20cf720c8be9a96"; # v0.3.0
+        hash = "sha256-qU8YlFjkcEnawPwkYG7q+xMlpBGjAFrMn1H5QWwoYwI=";
       };
   pnpmDeps = callPackage ./pnpm-deps.nix {
     inherit src version;
