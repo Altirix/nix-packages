@@ -88,10 +88,11 @@ let
 
   envExec = pkgs.writeShellScript "balance-env-exec" ''
     set -eu
+    # Not cat: the transient unit of balance-admin has no coreutils in its PATH.
     ${lib.concatStrings (
       lib.mapAttrsToList (name: c: ''
         if [ -n "''${CREDENTIALS_DIRECTORY:-}" ] && [ -r "$CREDENTIALS_DIRECTORY/${name}" ]; then
-          ${c.var}="$(cat "$CREDENTIALS_DIRECTORY/${name}")"
+          ${c.var}="$(<"$CREDENTIALS_DIRECTORY/${name}")"
           export ${c.var}
         fi
       '') credentials

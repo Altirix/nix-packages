@@ -29,6 +29,11 @@ pkgs.testers.runNixOSTest {
         demo.enable = true;
         # The VM has no internet.
         rates.enable = false;
+        # A key that nothing is sent with: balance-admin has to start with a credential too.
+        scan = {
+          provider = "anthropic";
+          anthropic.apiKeyFile = "${pkgs.writeText "scan-key" "test"}";
+        };
         package = lib.mkDefault previous.balance-server;
         webPackage = lib.mkDefault previous.balance-web;
       };
