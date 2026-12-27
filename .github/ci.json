@@ -3,7 +3,8 @@
     "lint",
     "balance-assertions",
     "delegate-mcp-tests",
-    "upstream-tests"
+    "upstream-tests",
+    "workbench-mcp-tests"
   ],
   "freeDisk": {
     "checks": [

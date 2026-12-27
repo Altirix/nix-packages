@@ -27,6 +27,7 @@ rec {
   paperless-mcp = callPackage ./mcp/paperless-mcp.nix { };
   routeros-export-mcp = callPackage ./mcp/routeros-export-mcp.nix { };
   supergateway = callPackage ./mcp/supergateway.nix { };
+  workbench-mcp = callPackage ./mcp/workbench-mcp.nix { };
 
   # The edge's MCP-aware proxy.
   agentgateway = callPackage ./web/agentgateway.nix { };
