@@ -9,11 +9,11 @@ compiling KiCad on every change.
 ## Layout
 
 ```
-flake.nix       packages.x86_64-linux.*, packages.aarch64-linux.contexthole, nixosModules.{balance,contexthole,finance,switchboard,vgpu-host,vgpu-guest}, and checks: every package, Balance's, Finance's and vGPU's checks, delegate-mcp's and the upstream check's tests, lint
+flake.nix       packages.x86_64-linux.*, packages.aarch64-linux.contexthole, nixosModules.{balance,contexthole,finance,switchboard,vgpu-host,vgpu-guest}, and checks: every package, Balance's, Finance's and vGPU's checks, delegate-mcp's, workbench-mcp's and the upstream check's tests, lint
 packages.nix    every package and what it's built with
 kicad/          kicad-master, kicad-mcp-pro (+ its Python set, kicad-python), kicad-routing-tools
 rea/            rea, rea-static, ghidra (12.2 with ARCompact)
-mcp/            delegate-mcp, digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, mcp-victorialogs, narsil-mcp, paperless-mcp, routeros-export-mcp, supergateway
+mcp/            delegate-mcp, digikey-mcp, fdfdb, jlcpcb-mcp, mcp-searxng, mcp-victorialogs, narsil-mcp, paperless-mcp, routeros-export-mcp, supergateway, workbench-mcp
 web/            agentgateway
 balance/        balance-server, balance-web, the NixOS module services.balance, its checks and VM test (README.md)
 finance/        finance-server, finance-web, the NixOS module services.finance, its check and VM test (README.md)
@@ -21,7 +21,7 @@ switchboard/    switchboard and services.switchboard from upstream's repo, a fla
 contexthole/    contexthole and services.contexthole from upstream's repo, a flake input at a release's commit (README.md)
 pixel-theme/    the look of the lab's web pages: random pixel backgrounds and crabs, drawn at build time (README.md)
 vgpu/           the NVIDIA vGPU driver's build as NixOS modules, no driver (README.md)
-checks/         the lint check (deadnix, statix, nixf-diagnose, shellcheck, ruff, actionlint, doc links), delegate-mcp's and the upstream check's tests
+checks/         the lint check (deadnix, statix, nixf-diagnose, shellcheck, ruff, actionlint, doc links), delegate-mcp's, workbench-mcp's and the upstream check's tests
 CLAUDE.md       the rules for AI assistant sessions
 claude/         their working notes, not for humans
 upstream.toml   where each package's new releases come from (.github/workflows/upstream.yml)
